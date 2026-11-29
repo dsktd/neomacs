@@ -1403,6 +1403,21 @@ impl GuiFrameRenderState {
         self.pointer_inside = true;
     }
 
+    /// Where a still pointer rests, as a presented-hit target, or None when
+    /// it is outside the frame or a press capture owns appearance.
+    fn resting_pointer_target(&self) -> Option<(u64, f32, f32)> {
+        if !self.pointer_inside || self.presented_press.is_some() {
+            return None;
+        }
+        let (x, y) = self.root_frame_point_from_surface(self.mouse_pos.0, self.mouse_pos.1)?;
+        Some(
+            match self.compositor.child_frames.hit_test(x, y) {
+                Some((frame_id, local_x, local_y)) => (frame_id, local_x, local_y),
+                None => (self.emacs_frame_id, x, y),
+            },
+        )
+    }
+
     pub(super) fn clear_pointer_hover(&mut self) -> bool {
         self.pointer_inside = false;
         let before = self.active_pointer_damage();
@@ -1533,7 +1548,14 @@ impl GuiFrameRenderState {
         let appearance_changed = if let Some(previous) = previous_presentation
             && Some(previous) != next_presentation
         {
-            self.pointer_appearance.retire(previous)
+            let retired = self.pointer_appearance.retire(previous);
+            // GNU redoes the mouse highlight after redisplay from the last
+            // pointer position; without motion the new snapshot would lose it.
+            if retired && let Some(target) = self.resting_pointer_target() {
+                let appearance = self.presented_pointer_appearance_at(Some(target));
+                self.pointer_appearance.hover(appearance);
+            }
+            retired
         } else {
             false
         };
