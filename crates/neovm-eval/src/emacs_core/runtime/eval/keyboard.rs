@@ -3427,6 +3427,20 @@ enum PresentedMousePosition {
     NoObservation,
 }
 
+/// What the matrix classifier made of a mouse pixel.
+enum MousePosition {
+    /// A complete posn.
+    Resolved(Value),
+    /// The pixel is in a window's text, but no matrix held its buffer
+    /// position: `fallback` carries the window point.
+    WindowPointFallback {
+        fallback: Value,
+        frame_id: u64,
+        frame_x: i64,
+        frame_y: i64,
+    },
+}
+
 #[derive(Clone, Copy, Debug)]
 struct MousePosnDescriptor {
     window_or_frame: Value,
@@ -7503,7 +7517,7 @@ impl crate::emacs_core::eval::Context {
                 // click state and update `last_mouse_click` so
                 // the matching release can read the same count.
                 // Mirrors GNU `keyboard.c:6041-6130`.
-                let position = Self::make_mouse_position(x, y, target_frame_id, self);
+                let position = self.resolved_mouse_position(x, y, target_frame_id);
                 let click_count = self.classify_mouse_click_on_press(button, x, y, target_frame_id);
                 self.command_loop.keyboard.kboard.button_down[mouse_button_slot(button)] =
                     Some(MousePressState {
@@ -7550,7 +7564,7 @@ impl crate::emacs_core::eval::Context {
                 // which keeps the dragged region active; a plain `mouse-1`
                 // runs `mouse-set-point`, and the drag transient map then
                 // deactivates and pops the mark.
-                let position = Self::make_mouse_position(x, y, target_frame_id, self);
+                let position = self.resolved_mouse_position(x, y, target_frame_id);
                 let fuzz = self.double_click_fuzz();
                 let drag = press.frame_id != target_frame_id
                     || !(fuzz > 0.0 && (x - press.x).abs() < fuzz && (y - press.y).abs() < fuzz);
@@ -7605,7 +7619,7 @@ impl crate::emacs_core::eval::Context {
                 sym.push_str(dir);
                 Self::mark_event_head_kind(self, dir, EventHeadKind::MouseClick);
                 Self::mark_event_head_kind(self, &sym, EventHeadKind::MouseClick);
-                let position = Self::make_mouse_position(x, y, target_frame_id, self);
+                let position = self.resolved_mouse_position(x, y, target_frame_id);
                 // Frontends accumulate fractional wheel units before this
                 // integral command boundary. Preserve multiple steps in GNU's
                 // LINE-COUNT field, keeping custom wheel bindings in control.
@@ -7650,7 +7664,7 @@ impl crate::emacs_core::eval::Context {
                 symbol.push_str(direction);
                 Self::mark_event_head_kind(self, direction, EventHeadKind::MouseClick);
                 Self::mark_event_head_kind(self, &symbol, EventHeadKind::MouseClick);
-                let position = Self::make_mouse_position(x, y, target_frame_id, self);
+                let position = self.resolved_mouse_position(x, y, target_frame_id);
                 // GNU keyboard.c make_lispy_event: (HEAD POS CLICK-COUNT
                 // LINE-COUNT (PIXEL-X . PIXEL-Y)). Normal command dispatch owns
                 // scrolling, point preservation, hooks and redisplay; layout
@@ -7704,7 +7718,7 @@ impl crate::emacs_core::eval::Context {
                         &[Value::from_sym_id(head_id)],
                     );
                 }
-                let position = Self::make_mouse_position(x, y, target_frame_id, self);
+                let position = self.resolved_mouse_position(x, y, target_frame_id);
                 // GNU keyboard.c make_lispy_event (PINCH_EVENT):
                 // (HEAD POSITION DX DY SCALE ANGLE).
                 let event = Value::list(vec![
@@ -7736,7 +7750,7 @@ impl crate::emacs_core::eval::Context {
                 if !target_live {
                     return Ok(ReadCharInputOutcome::Consumed);
                 }
-                let position = Self::make_mouse_position(x, y, target_frame_id, self);
+                let position = self.resolved_mouse_position(x, y, target_frame_id);
                 // GNU keyboard.c:6865-6879 (`case TOUCH_END_EVENT:`):
                 // `(touch-end POSITION)` with no modifiers and `event-kind` nil.
                 let event = Value::list(vec![Value::from_sym_id(intern("touch-end")), position]);
@@ -7781,7 +7795,7 @@ impl crate::emacs_core::eval::Context {
                     return Ok(ReadCharInputOutcome::Consumed);
                 }
                 self.clear_current_message_for_keyboard_input()?;
-                let position = Self::make_mouse_position(x, y, frame_id.0, self);
+                let position = self.resolved_mouse_position(x, y, frame_id.0);
                 let urls = Value::list(
                     paths
                         .iter()
@@ -9925,6 +9939,81 @@ impl crate::emacs_core::eval::Context {
 
     #[doc(hidden)]
     pub fn make_mouse_position(x: f32, y: f32, target_frame_id: u64, eval: &Self) -> Value {
+        match Self::classify_mouse_position(x, y, target_frame_id, eval) {
+            MousePosition::Resolved(position) => position,
+            MousePosition::WindowPointFallback { fallback, .. } => fallback,
+        }
+    }
+
+    /// The posn of a mouse event at frame pixel X, Y, with the buffer
+    /// position looked up from the pixels when no presented or retained
+    /// matrix answered.
+    ///
+    /// GNU builds the posn of a real event and of `posn-at-x-y` with one
+    /// function, `make_lispy_position` (src/keyboard.c), so when the
+    /// classifier only knows the window, ask `posn-at-x-y` -- which can walk
+    /// the window from `w->start` -- for the same pixel. The window point
+    /// stays the answer only when that lookup itself fails.
+    fn resolved_mouse_position(&mut self, x: f32, y: f32, target_frame_id: u64) -> Value {
+        let (fallback, frame_id, frame_x, frame_y) =
+            match Self::classify_mouse_position(x, y, target_frame_id, self) {
+                MousePosition::Resolved(position) => return position,
+                MousePosition::WindowPointFallback {
+                    fallback,
+                    frame_id,
+                    frame_x,
+                    frame_y,
+                } => (fallback, frame_id, frame_x, frame_y),
+            };
+        let looked_up = self.funcall_general(
+            Value::symbol("posn-at-x-y"),
+            vec![
+                Value::fixnum(frame_x),
+                Value::fixnum(frame_y),
+                Value::make_frame(frame_id),
+            ],
+        );
+        let Ok(posn) = looked_up else {
+            return fallback;
+        };
+        let Some(mut slots) = neovm_value::value::list_to_vec(&posn) else {
+            return fallback;
+        };
+        if slots.len() < 10 || slots[5].as_fixnum().is_none() {
+            return fallback;
+        }
+        if slots[4].is_nil() && slots[7].is_nil() {
+            let (object, image) = self.mouse_display_object(slots[0], slots[5]);
+            slots[4] = object;
+            slots[7] = image;
+        }
+        Value::list(slots)
+    }
+
+    /// GNU's OBJECT and IMAGE slots for buffer text under a `display`
+    /// property: a display string is `(STRING . CHARPOS)`, an image spec
+    /// goes in the IMAGE slot (src/keyboard.c `make_lispy_position`).
+    fn mouse_display_object(&mut self, window: Value, pos: Value) -> (Value, Value) {
+        let Ok(display) = self.funcall_general(
+            Value::symbol("get-char-property"),
+            vec![pos, Value::symbol("display"), window],
+        ) else {
+            return (Value::NIL, Value::NIL);
+        };
+        if display.is_string() {
+            return (Value::cons(display, Value::fixnum(0)), Value::NIL);
+        }
+        if display.is_cons()
+            && display
+                .cons_car()
+                .is_symbol_named("image", self.symbol_mode())
+        {
+            return (Value::NIL, display);
+        }
+        (Value::NIL, Value::NIL)
+    }
+
+    fn classify_mouse_position(x: f32, y: f32, target_frame_id: u64, eval: &Self) -> MousePosition {
         let frame_id = if target_frame_id == 0 {
             match eval.frames.selected_frame() {
                 Some(frame) => frame.id.0,
@@ -9940,26 +10029,30 @@ impl crate::emacs_core::eval::Context {
             eval.frames
                 .get(neovm_value::display_vocab::FrameId(frame_id))
         }) else {
-            return Self::mouse_posn_descriptor_value(MousePosnDescriptor {
-                window_or_frame: Value::NIL,
-                area: None,
-                x: x.round() as i64,
-                y: y.round() as i64,
-                metrics: MousePosnMetrics {
-                    point: None,
-                    col: None,
-                    row: None,
-                    width: None,
-                    height: None,
-                    anchor_x: None,
-                    anchor_y: None,
+            return MousePosition::Resolved(Self::mouse_posn_descriptor_value(
+                MousePosnDescriptor {
+                    window_or_frame: Value::NIL,
+                    area: None,
+                    x: x.round() as i64,
+                    y: y.round() as i64,
+                    metrics: MousePosnMetrics {
+                        point: None,
+                        col: None,
+                        row: None,
+                        width: None,
+                        height: None,
+                        anchor_x: None,
+                        anchor_y: None,
+                    },
                 },
-            });
+            ));
         };
 
         let stale_deleted_window =
             match Self::resolve_presented_mouse_position(frame, frame_id, x, y, eval) {
-                PresentedMousePosition::Resolved(position) => return position,
+                PresentedMousePosition::Resolved(position) => {
+                    return MousePosition::Resolved(position);
+                }
                 PresentedMousePosition::StaleDeletedWindow => true,
                 PresentedMousePosition::NoObservation => false,
             };
@@ -9970,7 +10063,9 @@ impl crate::emacs_core::eval::Context {
             && frame.effective_window_system().is_some()
             && frame.active_presentation().is_some()
         {
-            return Self::make_frame_mouse_position(frame, frame_x, frame_y, None);
+            return MousePosition::Resolved(Self::make_frame_mouse_position(
+                frame, frame_x, frame_y, None,
+            ));
         }
         let frame_height = frame.height as i64;
         let menu_bar_height = frame.menu_bar_height as i64;
@@ -9992,55 +10087,61 @@ impl crate::emacs_core::eval::Context {
             } else {
                 (x / frame.char_width.max(1.0)).floor() as i64
             };
-            return Self::mouse_posn_descriptor_value(MousePosnDescriptor {
-                window_or_frame: bar_window_or_frame,
-                area: Some("menu-bar"),
-                x: menu_bar_x,
-                y: frame_y,
-                metrics: MousePosnMetrics {
-                    point: None,
-                    col: None,
-                    row: None,
-                    width: None,
-                    height: None,
-                    anchor_x: None,
-                    anchor_y: None,
+            return MousePosition::Resolved(Self::mouse_posn_descriptor_value(
+                MousePosnDescriptor {
+                    window_or_frame: bar_window_or_frame,
+                    area: Some("menu-bar"),
+                    x: menu_bar_x,
+                    y: frame_y,
+                    metrics: MousePosnMetrics {
+                        point: None,
+                        col: None,
+                        row: None,
+                        width: None,
+                        height: None,
+                        anchor_x: None,
+                        anchor_y: None,
+                    },
                 },
-            });
+            ));
         }
         if tool_bar_height > 0 && frame_y < menu_bar_height + tool_bar_height {
-            return Self::mouse_posn_descriptor_value(MousePosnDescriptor {
-                window_or_frame: bar_window_or_frame,
-                area: Some("tool-bar"),
-                x: frame_x,
-                y: frame_y - menu_bar_height,
-                metrics: MousePosnMetrics {
-                    point: None,
-                    col: None,
-                    row: None,
-                    width: None,
-                    height: None,
-                    anchor_x: None,
-                    anchor_y: None,
+            return MousePosition::Resolved(Self::mouse_posn_descriptor_value(
+                MousePosnDescriptor {
+                    window_or_frame: bar_window_or_frame,
+                    area: Some("tool-bar"),
+                    x: frame_x,
+                    y: frame_y - menu_bar_height,
+                    metrics: MousePosnMetrics {
+                        point: None,
+                        col: None,
+                        row: None,
+                        width: None,
+                        height: None,
+                        anchor_x: None,
+                        anchor_y: None,
+                    },
                 },
-            });
+            ));
         }
         if tab_bar_height > 0 && frame_y < menu_bar_height + tool_bar_height + tab_bar_height {
-            return Self::mouse_posn_descriptor_value(MousePosnDescriptor {
-                window_or_frame: bar_window_or_frame,
-                area: Some("tab-bar"),
-                x: frame_x,
-                y: frame_y - menu_bar_height - tool_bar_height,
-                metrics: MousePosnMetrics {
-                    point: None,
-                    col: None,
-                    row: None,
-                    width: None,
-                    height: None,
-                    anchor_x: None,
-                    anchor_y: None,
+            return MousePosition::Resolved(Self::mouse_posn_descriptor_value(
+                MousePosnDescriptor {
+                    window_or_frame: bar_window_or_frame,
+                    area: Some("tab-bar"),
+                    x: frame_x,
+                    y: frame_y - menu_bar_height - tool_bar_height,
+                    metrics: MousePosnMetrics {
+                        point: None,
+                        col: None,
+                        row: None,
+                        width: None,
+                        height: None,
+                        anchor_x: None,
+                        anchor_y: None,
+                    },
                 },
-            });
+            ));
         }
 
         // GNU asks this question ONCE, in `window_from_coordinates`, and
@@ -10049,23 +10150,28 @@ impl crate::emacs_core::eval::Context {
         // `posn-at-x-y` reaches the same classifier, so the two cannot disagree
         // about the same coordinate.
         let Some(hit) = frame.coordinate_hit(frame_x, frame_y) else {
-            return Self::make_frame_mouse_position(
+            return MousePosition::Resolved(Self::make_frame_mouse_position(
                 frame,
                 frame_x,
                 frame_y.min(frame_height.saturating_sub(1)),
                 None,
-            );
+            ));
         };
         if frame.effective_window_system().is_none()
             && let Some((child_id, border_part)) = eval
                 .frames
                 .tty_child_frame_border_position(frame.id, frame_x, frame_y)
         {
-            return Self::make_tty_border_frame_position(child_id, border_part);
+            return MousePosition::Resolved(Self::make_tty_border_frame_position(
+                child_id,
+                border_part,
+            ));
         }
         let window_id = hit.window;
         let Some(window) = frame.find_window(window_id) else {
-            return Self::make_frame_mouse_position(frame, frame_x, frame_y, None);
+            return MousePosition::Resolved(Self::make_frame_mouse_position(
+                frame, frame_x, frame_y, None,
+            ));
         };
 
         let fallback_metrics = MousePosnMetrics {
@@ -10100,7 +10206,7 @@ impl crate::emacs_core::eval::Context {
                     frame.char_height.max(1.0).round() as i64,
                     column_width,
                 );
-                Self::mouse_posn_descriptor_value(MousePosnDescriptor {
+                MousePosition::Resolved(Self::mouse_posn_descriptor_value(MousePosnDescriptor {
                     window_or_frame: Value::make_window(window_id.0),
                     area: line.part().area_symbol(),
                     x: window_x,
@@ -10114,7 +10220,7 @@ impl crate::emacs_core::eval::Context {
                         anchor_x: Some(chrome.dx),
                         anchor_y: Some(chrome.dy),
                     },
-                })
+                }))
             }
             crate::emacs_core::eval::data::window_state::WindowCoordinate::Buffer {
                 part,
@@ -10147,36 +10253,44 @@ impl crate::emacs_core::eval::Context {
                     } else {
                         (point.width.max(1), point.height.max(1))
                     };
-                    return Self::mouse_posn_descriptor_value(MousePosnDescriptor {
-                        window_or_frame: Value::make_window(window_id.0),
-                        area: part.area_symbol(),
-                        x: report_x,
-                        y: report_y,
-                        metrics: MousePosnMetrics {
-                            point: Some(point.buffer_pos.as_i64()),
-                            // GNU has ONE function here: `make_lispy_position`
-                            // builds the posn for a real mouse event and for
-                            // `posn-at-x-y` alike, and
-                            // `buffer_posn_from_coords` counts the columns past
-                            // the end of a line for both
-                            // (src/dispnew.c:6428-6430). Share the rule so the
-                            // two cannot drift apart.
-                            col: Some(point.column_for_click(report_x, column_width)),
-                            row: Some(point.row),
-                            width: Some(object_width),
-                            height: Some(object_height),
-                            anchor_x: None,
-                            anchor_y: None,
+                    return MousePosition::Resolved(Self::mouse_posn_descriptor_value(
+                        MousePosnDescriptor {
+                            window_or_frame: Value::make_window(window_id.0),
+                            area: part.area_symbol(),
+                            x: report_x,
+                            y: report_y,
+                            metrics: MousePosnMetrics {
+                                point: Some(point.buffer_pos.as_i64()),
+                                // GNU has ONE function here: `make_lispy_position`
+                                // builds the posn for a real mouse event and for
+                                // `posn-at-x-y` alike, and
+                                // `buffer_posn_from_coords` counts the columns past
+                                // the end of a line for both
+                                // (src/dispnew.c:6428-6430). Share the rule so the
+                                // two cannot drift apart.
+                                col: Some(point.column_for_click(report_x, column_width)),
+                                row: Some(point.row),
+                                width: Some(object_width),
+                                height: Some(object_height),
+                                anchor_x: None,
+                                anchor_y: None,
+                            },
                         },
-                    });
+                    ));
                 }
-                Self::mouse_posn_descriptor_value(MousePosnDescriptor {
+                let fallback = Self::mouse_posn_descriptor_value(MousePosnDescriptor {
                     window_or_frame: Value::make_window(window_id.0),
                     area: part.area_symbol(),
                     x: report_x,
                     y: report_y,
                     metrics: fallback_metrics,
-                })
+                });
+                MousePosition::WindowPointFallback {
+                    fallback,
+                    frame_id: frame.id.0,
+                    frame_x,
+                    frame_y,
+                }
             }
         }
     }
