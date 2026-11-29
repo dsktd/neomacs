@@ -57,3 +57,24 @@ fn header_line_click_past_the_end_has_no_object() {
     let got = ev.eval_str("(nth 4 test-posn)");
     assert!(got.expect("posn-object").is_nil());
 }
+
+#[test]
+fn gui_header_line_click_counts_columns_from_x() {
+    let mut ev = neovm_display::test_support::authority::mode_line_flow_context_for_test(
+        crate::test_utils::new_context,
+    );
+    let mut slots = neovm_value::value::list_to_vec(&header_posn(&mut ev, 0)).unwrap();
+    // The presented-geometry posn has no column: only X.
+    slots[4] = Value::NIL;
+    slots[6] = Value::NIL;
+    let width = ev
+        .eval_str("(frame-char-width)")
+        .unwrap()
+        .as_fixnum()
+        .unwrap();
+    slots[2] = Value::cons(Value::fixnum(3 * width + width / 2), Value::fixnum(4));
+    let posn = ev.with_chrome_line_object(Value::list(slots));
+    ev.set_variable("test-posn", posn);
+    let got = ev.eval_str("(cdr (nth 4 test-posn))").unwrap();
+    assert_eq!(got.as_fixnum(), Some(3));
+}
