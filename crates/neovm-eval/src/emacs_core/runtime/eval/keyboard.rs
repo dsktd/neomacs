@@ -7150,7 +7150,7 @@ impl crate::emacs_core::eval::Context {
     fn resolved_mouse_position(&mut self, x: f32, y: f32, target_frame_id: u64) -> Value {
         let (fallback, frame_id, frame_x, frame_y) =
             match Self::classify_mouse_position(x, y, target_frame_id, self) {
-                MousePosition::Resolved(position) => return position,
+                MousePosition::Resolved(position) => return self.with_chrome_line_object(position),
                 MousePosition::WindowPointFallback {
                     fallback,
                     frame_id,
@@ -7181,6 +7181,93 @@ impl crate::emacs_core::eval::Context {
             slots[7] = image;
         }
         Value::list(slots)
+    }
+
+    /// GNU's OBJECT slot for a tab-, header- or mode-line click:
+    /// `(STRING . CHARPOS)` from the line's formatted string, with an image
+    /// spec under that character in the IMAGE slot (src/keyboard.c
+    /// `make_lispy_position`, src/dispnew.c `mode_line_string`). Without it
+    /// a `local-map` or `keymap` property on the line never answers a click.
+    #[doc(hidden)]
+    pub fn with_chrome_line_object(&mut self, position: Value) -> Value {
+        let Some(mut slots) = neovm_value::value::list_to_vec(&position) else {
+            return position;
+        };
+        if slots.len() < 10 || !slots[4].is_nil() || !slots[0].is_window() {
+            return position;
+        }
+        let mode = self.symbol_mode();
+        let variable = match slots[1].as_symbol_name(mode) {
+            Some("header-line") => "header-line-format",
+            Some("tab-line") => "tab-line-format",
+            Some("mode-line") => "mode-line-format",
+            _ => return position,
+        };
+        let Some(col) = slots[6]
+            .is_cons()
+            .then(|| slots[6].cons_car().as_fixnum())
+            .flatten()
+        else {
+            return position;
+        };
+        let Some((string, charpos)) = self.chrome_line_string(slots[0], variable, col) else {
+            return position;
+        };
+        if let Ok(display) = self.funcall_general(
+            Value::symbol("get-text-property"),
+            vec![Value::fixnum(charpos), Value::symbol("display"), string],
+        ) && display.is_cons()
+            && display.cons_car().is_symbol_named("image", mode)
+        {
+            slots[7] = display;
+        }
+        slots[4] = Value::cons(string, Value::fixnum(charpos));
+        Value::list(slots)
+    }
+
+    /// The formatted string of WINDOW's chrome line VARIABLE and the index of
+    /// the character drawn at column COL, or None past its end.
+    fn chrome_line_string(
+        &mut self,
+        window: Value,
+        variable: &'static str,
+        col: i64,
+    ) -> Option<(Value, i64)> {
+        let buffer = self
+            .funcall_general(Value::symbol("window-buffer"), vec![window])
+            .ok()?;
+        let format = self
+            .funcall_general(
+                Value::symbol("buffer-local-value"),
+                vec![Value::symbol(variable), buffer],
+            )
+            .ok()?;
+        let string = self
+            .funcall_general(
+                Value::symbol("format-mode-line"),
+                vec![format, Value::NIL, window, buffer],
+            )
+            .ok()?;
+        let length = self
+            .funcall_general(Value::symbol("length"), vec![string])
+            .ok()?
+            .as_fixnum()?;
+        let mut width = 0;
+        let mut charpos = 0;
+        while charpos < length {
+            let ch = self
+                .funcall_general(Value::symbol("aref"), vec![string, Value::fixnum(charpos)])
+                .ok()?;
+            width += self
+                .funcall_general(Value::symbol("char-width"), vec![ch])
+                .ok()?
+                .as_fixnum()?;
+            if width > col {
+                break;
+            }
+            charpos += 1;
+        }
+        (charpos < length).then_some((string, charpos))
     }
 
     /// GNU's OBJECT and IMAGE slots for buffer text under a `display`

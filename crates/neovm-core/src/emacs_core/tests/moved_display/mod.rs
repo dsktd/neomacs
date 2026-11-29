@@ -233,3 +233,7 @@ mod idle_redisplay_upper_layer_test;
 #[cfg(test)]
 #[path = "image_identity_upper_layer_test.rs"]
 mod image_identity_upper_layer_test;
+
+#[cfg(test)]
+#[path = "chrome_line_object_test.rs"]
+mod chrome_line_object_test;
