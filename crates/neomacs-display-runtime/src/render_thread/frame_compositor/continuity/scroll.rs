@@ -150,8 +150,15 @@ impl RowAnchor {
 fn anchor_key(row: &GlyphRow) -> Option<RowKey> {
     // Only real buffer text can anchor: a mode line does not move with the
     // viewport, a disabled row shows nothing, and synthetic glyphs map to no
-    // buffer position at all.
-    if !row.enabled || !row.displays_text || row.mode_line {
+    // buffer position at all. Header and tab lines are told apart by their
+    // role: the producer leaves `mode_line` unset on them and gives them
+    // charpos 0, so they would otherwise "match" at a displacement of zero
+    // and make every scroll in a window with a header line inconsistent.
+    if !row.enabled
+        || !row.displays_text
+        || row.mode_line
+        || row.role != neomacs_display_protocol::frame_glyphs::GlyphRowRole::Text
+    {
         return None;
     }
     if row.start_charpos == NO_BUFFER_POSITION_CHARPOS

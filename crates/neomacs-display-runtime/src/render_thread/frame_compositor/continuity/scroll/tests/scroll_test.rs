@@ -89,6 +89,26 @@ fn a_three_line_scroll_measures_exactly_three_line_heights() {
 }
 
 #[test]
+fn a_header_line_row_does_not_anchor_a_scroll() {
+    // The producer gives a header line charpos 0 and leaves `mode_line`
+    // unset; it stays put while the text scrolls under it.
+    let header = || {
+        let mut row = text_row(0, 0, 0.0);
+        row.role = GlyphRowRole::HeaderLine;
+        row
+    };
+    let before = [header(), text_row(120, 140, 216.0)];
+    let after = [header(), text_row(120, 140, 8.0)];
+    let got = displacement(
+        &window(7, 100, 1),
+        &window(7, 120, 1),
+        &refs(&before),
+        &refs(&after),
+    );
+    assert_eq!(got.exact_pixels(), Some(208.0));
+}
+
+#[test]
 fn one_surviving_row_is_enough_to_be_exact() {
     let before = [text_row(100, 120, 200.0), text_row(120, 140, 216.0)];
     let after = [text_row(120, 140, 8.0), text_row(140, 160, 24.0)];
