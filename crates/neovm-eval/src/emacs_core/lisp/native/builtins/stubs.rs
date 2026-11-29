@@ -241,10 +241,31 @@ pub fn neomacs_frame_geometry_value(
     ]))
 }
 
+/// `(neomacs-mouse-absolute-pixel-position)`: the last pointer position the
+/// frontend reported, offset by its frame's position.
+///
+/// GNU's `pgtk-mouse-absolute-pixel-position` (src/pgtkfns.c) asks GDK for
+/// the pointer; Neomacs keeps the latest pointer sample in the keyboard, the
+/// same one `mouse-pixel-position` answers from. `mouse-drag-line` samples
+/// this on every motion event to size a dragged edge, so a constant answer
+/// left every divider and mode line immovable.
 #[doc(hidden)]
-pub fn builtin_neomacs_mouse_absolute_pixel_position(args: Vec<Value>) -> EvalResult {
+pub fn builtin_neomacs_mouse_absolute_pixel_position(
+    ctx: &crate::emacs_core::eval::Context,
+    args: Vec<Value>,
+) -> EvalResult {
     expect_args("neomacs-mouse-absolute-pixel-position", &args, 0)?;
-    Ok(Value::cons(Value::fixnum(0), Value::fixnum(0)))
+    let Some(state) = ctx.command_loop.keyboard.mouse_pixel_position() else {
+        return Ok(Value::cons(Value::fixnum(0), Value::fixnum(0)));
+    };
+    let (left, top) = state
+        .frame_id
+        .and_then(|id| ctx.frames.get(id))
+        .map_or((0, 0), |frame| (frame.left_pos, frame.top_pos));
+    Ok(Value::cons(
+        Value::fixnum(state.x + left),
+        Value::fixnum(state.y + top),
+    ))
 }
 
 #[doc(hidden)]
