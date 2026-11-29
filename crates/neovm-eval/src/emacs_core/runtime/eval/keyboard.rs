@@ -7203,12 +7203,31 @@ impl crate::emacs_core::eval::Context {
             Some("mode-line") => "mode-line-format",
             _ => return position,
         };
-        let Some(col) = slots[6]
-            .is_cons()
-            .then(|| slots[6].cons_car().as_fixnum())
-            .flatten()
-        else {
-            return position;
+        // A GUI posn from the presented geometry has no column for the
+        // chrome lines; GNU counts glyphs, so count default-width columns.
+        let col = match slots[6].is_cons().then(|| slots[6].cons_car().as_fixnum()) {
+            Some(Some(col)) => col,
+            _ => {
+                let Some(x) = slots[2]
+                    .is_cons()
+                    .then(|| slots[2].cons_car().as_fixnum())
+                    .flatten()
+                else {
+                    return position;
+                };
+                let frame = self
+                    .funcall_general(Value::symbol("window-frame"), vec![slots[0]])
+                    .unwrap_or(Value::NIL);
+                let Some(width) = self
+                    .funcall_general(Value::symbol("frame-char-width"), vec![frame])
+                    .ok()
+                    .and_then(|w| w.as_fixnum())
+                    .filter(|w| *w > 0)
+                else {
+                    return position;
+                };
+                x / width
+            }
         };
         let Some((string, charpos)) = self.chrome_line_string(slots[0], variable, col) else {
             return position;
