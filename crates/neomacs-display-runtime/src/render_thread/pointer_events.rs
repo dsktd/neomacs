@@ -1351,7 +1351,7 @@ impl RenderApp {
                     .render
                     .presented_region_observation(frame_id, x, y)
                 {
-                    Ok(Some((_, Some(hit)))) => hit.region().kind().resize_axis(),
+                    Ok(Some((_, Some(hit)))) => hit.region().kind().dragged_window_edge(),
                     Ok(Some((_, None)) | None) => None,
                     Err(error) => {
                         tracing::error!(

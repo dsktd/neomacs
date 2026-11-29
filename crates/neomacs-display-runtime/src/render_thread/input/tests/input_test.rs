@@ -3195,3 +3195,17 @@ fn translate_key_names_the_media_launch_and_ime_families() {
         );
     }
 }
+
+#[test]
+fn window_edge_cursor_covers_mode_lines_like_gnu() {
+    use neomacs_display_protocol::{PresentedRegionKind as K, PresentedResizeAxis as A};
+    use winit::cursor::CursorIcon;
+
+    let icon = |kind: K| PointerCursorIntent::resolve(None, kind.dragged_window_edge(), false).icon();
+    for kind in [K::ModeLine, K::HeaderLine, K::TabLine, K::BottomDivider] {
+        assert_eq!(icon(kind), CursorIcon::NsResize, "{kind:?}");
+    }
+    assert_eq!(icon(K::RightDivider), CursorIcon::EwResize);
+    assert_eq!(K::RightDivider.dragged_window_edge(), Some(A::Horizontal));
+    assert_eq!(icon(K::TextBody), CursorIcon::Default);
+}
