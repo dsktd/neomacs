@@ -6360,6 +6360,22 @@ pub(crate) fn builtin_insert_file_contents(
         }
     }
 
+    // A tail read (BEG past 0) needs only BEG..END of a regular file unless
+    // the coding is detected from the whole file, which only a non-empty
+    // multibyte buffer without `coding-system-for-read' does. Reading the
+    // whole file there made every incremental reader of a growing log pay
+    // for the full log on each call.
+    let window_begin = match args.get(2).filter(|value| !value.is_nil()) {
+        Some(value) => expect_file_offset(value)? as u64,
+        None => 0,
+    };
+    let window_ok = window_begin > 0
+        && (coding_system_for_read.is_some()
+            || eval.edit.buffers.get(current_id).is_some_and(|buffer| {
+                !buffer.get_multibyte() || buffer.is_text_empty()
+            }));
+    let mut window_base: u64 = 0;
+    let mut window: Option<(u64, u64)> = None;
     let contents_bytes = {
         // Only a failed open completes the failed VISIT bookkeeping. GNU
         // rejects directories after fstat, before that completion path.
@@ -6415,13 +6431,24 @@ pub(crate) fn builtin_insert_file_contents(
             ));
         }
         let mut contents = Vec::new();
-        file.read_to_end(&mut contents).map_err(|err| {
-            signal_file_action_error_value(err, "Read error", Value::heap_string(resolved.clone()))
-        })?;
+        let read_error =
+            |err| signal_file_action_error_value(err, "Read error", Value::heap_string(resolved.clone()));
+        if window_ok && metadata.is_file() && window_begin <= metadata.len() {
+            file.seek(SeekFrom::Start(window_begin)).map_err(read_error)?;
+            let want = match args.get(3).filter(|value| !value.is_nil()) {
+                Some(value) => (expect_file_offset(value)? as u64).saturating_sub(window_begin),
+                None => metadata.len() - window_begin,
+            };
+            file.take(want).read_to_end(&mut contents).map_err(read_error)?;
+            window_base = window_begin;
+            window = Some((metadata.len(), window_begin + contents.len() as u64));
+        } else {
+            file.read_to_end(&mut contents).map_err(read_error)?;
+        }
         // Close the handle before decoding and Lisp callbacks, as fs::read did.
         contents
     };
-    let file_len = contents_bytes.len() as i64;
+    let file_len = window.map_or(contents_bytes.len() as i64, |(len, _)| len as i64);
 
     let begin = if args.get(2).is_some_and(|v| !v.is_nil()) {
         expect_file_offset(args.get(2).expect("checked above"))?
@@ -6453,11 +6480,15 @@ pub(crate) fn builtin_insert_file_contents(
     if end_off > file_len {
         end_off = file_len;
     }
+    // A window read may end short of the size (the file shrank): clamp there.
+    if let Some((_, read_end)) = window {
+        end_off = end_off.min(read_end as i64);
+    }
     if end_off < begin {
         end_off = begin;
     }
 
-    let slice = &contents_bytes[begin as usize..end_off as usize];
+    let slice = &contents_bytes[(begin as u64 - window_base) as usize..(end_off as u64 - window_base) as usize];
     let mut coding_source = std::borrow::Cow::Borrowed(slice);
     let multibyte = eval
         .edit
