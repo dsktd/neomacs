@@ -1305,6 +1305,22 @@ impl Context {
         if let Some(flow) = self.take_mode_line_display_flow() {
             return Err(flow);
         }
+        // GNU redisplay_internal records itself in the backtrace (xdisp.c,
+        // `record_in_backtrace (Qredisplay_internal_xC_functionx, 0, 0)`), so
+        // the CPU profiler charges layout to it. Without the frame, and with
+        // samples taken only at Lisp safe points, native layout time fell to
+        // the next mode-line `:eval`, a bare `eval` frame. Poll first so the
+        // time before redisplay stays with its caller.
+        self.profiler_poll();
+        let count = self.specpdl.len();
+        self.push_backtrace_frame(Value::symbol("redisplay_internal (C function)"), &[]);
+        let result = self.redisplay_with_force_flow_inner(force);
+        self.profiler_poll();
+        self.unbind_to(count);
+        result
+    }
+
+    fn redisplay_with_force_flow_inner(&mut self, force: bool) -> EvalResult {
         if !gnu_redisplay_hooks_enabled() {
             self.redisplay_with_force_legacy(force)?;
             return Ok(Value::NIL);

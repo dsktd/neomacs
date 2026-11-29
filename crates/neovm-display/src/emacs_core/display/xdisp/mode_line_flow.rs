@@ -45,6 +45,9 @@ pub(super) fn eval_form(
             condition_stack_base,
         },
     });
+    // Charge the native layout time before this form to the redisplay frame,
+    // not to the `eval` frame pushed next (samples land at safe points only).
+    eval.profiler_poll();
     // dsafe_eval calls the current `eval` function with lexical argument t.
     // The internal handler blocks outer handler-bind callbacks and ordinary
     // debugger entry; debug-on-signal retains GNU's explicit override.
