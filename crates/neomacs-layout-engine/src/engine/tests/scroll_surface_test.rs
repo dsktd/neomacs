@@ -237,6 +237,63 @@ fn exported_scroll_surface_moves_paint_and_source_hits_without_changing_viewport
     assert_eq!(chars(&frame), chars(&expected));
 }
 
+/// A click on a body shown scrolled past its presentation, walked again in
+/// that presentation (as a click after a text edit is), must name the row
+/// under the pointer: the walk starts from the hit's presentation Y.
+#[test]
+fn scrolled_surface_hit_maps_back_to_the_same_row_of_its_presentation() {
+    let line = "ordinary offscreen text\n";
+    let (mut eval, frame_id, _buffer, window) = incr_editing_frame(&line.repeat(300), 800, 600);
+    eval.frame_manager_mut()
+        .get_mut(frame_id)
+        .unwrap()
+        .window_system = Some(Value::symbol("neomacs"));
+    let mut engine = crate::font::metrics::test_catalog::layout_engine();
+    engine.layout_frame_rust(&mut eval, frame_id);
+    let window_id = DisplayWindowId::new(window.0 as i64);
+    let rows: Vec<_> = engine.retained_window_matrices[&window_id]
+        .matrix
+        .rows
+        .iter()
+        .filter(|row| row.enabled && row.role == GlyphRowRole::Text)
+        .cloned()
+        .collect();
+    let target = rows[rows.len() - 2].start_charpos;
+    let row_height = rows[0].height_px;
+    engine
+        .request_scroll_coverage(&eval, frame_id, window, CharPos0::new(target))
+        .unwrap();
+    await_coverage(&mut engine);
+    engine.layout_frame_rust(&mut eval, frame_id);
+    let state = engine.last_frame_display_state.as_ref().unwrap();
+    let presented = state.presented_hit_index.clone();
+    let frame = state.materialize();
+    let surface = frame.scroll_surfaces[0].clone();
+    let viewport = surface.coverage().viewport;
+    for scrolled_rows in [1.0, 4.0] {
+        let offset = surface.clamp_offset(row_height * scrolled_rows);
+        for screen_row in [2.0, 10.0, 20.0] {
+            let y = viewport.y + row_height * screen_row + 2.0;
+            let point = settled_point(frame.presentation_id, viewport.x + 2.0, y);
+            let hit = surface.hit(point, offset).unwrap().unwrap();
+            let walked = presented
+                .resolve(neomacs_display_protocol::PresentedHitQuery::new(settled_point(
+                    frame.presentation_id,
+                    viewport.x + 2.0,
+                    hit.presentation_y(y),
+                )))
+                .unwrap()
+                .and_then(|hit| hit.text_position())
+                .map(|position| position.buffer_position());
+            assert_eq!(
+                walked,
+                Some(hit.text_position().unwrap().buffer_position()),
+                "scrolled {scrolled_rows} rows, screen row {screen_row}"
+            );
+        }
+    }
+}
+
 #[test]
 fn exported_scroll_surface_rejects_non_contiguous_or_foreign_hit_geometry() {
     let line = "ordinary offscreen text\n";
