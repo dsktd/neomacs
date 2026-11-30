@@ -493,15 +493,27 @@ pub struct PresentedHit {
     region: PresentedHitRegion,
     text_position: Option<PresentedTextPosition>,
     string_position: Option<PresentedStringPosition>,
+    /// Pixels the shown body is scrolled past its presentation: the
+    /// presentation Y of this hit is the screen Y plus this.
+    scroll_offset_y: f32,
 }
 
 impl PresentedHit {
+    /// Where the hit lies in its presentation, given the screen Y. A scroll
+    /// surface shows the body shifted, so a walk of the presented geometry
+    /// must start from this Y, not the pointer's.
+    #[must_use]
+    pub fn presentation_y(self, screen_y: f32) -> f32 {
+        screen_y + self.scroll_offset_y
+    }
+
     /// Preserve source identity while describing the actual scrolled pixels.
     /// The caller owns a validated, body-only coverage projection.
     pub(crate) fn project_scrolled_body(
         mut self,
         viewport: Rect,
         offset: f32,
+        scroll_offset_y: f32,
         row_delta: i64,
     ) -> Self {
         self.region.bounds =
@@ -516,6 +528,7 @@ impl PresentedHit {
                     .expect("validated scroll hit");
             position.row += row_delta;
         }
+        self.scroll_offset_y = scroll_offset_y;
         self
     }
 
@@ -1148,6 +1161,7 @@ impl PresentedHitIndex {
                 region,
                 text_position: self.resolve_text_position(region, query.x(), query.y()),
                 string_position: self.resolve_string_position(region, query.x(), query.y()),
+                scroll_offset_y: 0.0,
             })
         } else {
             resolved_semantic
@@ -1276,6 +1290,7 @@ impl PresentedHitIndex {
                 region: self.resize_handles[index].as_hit_region(),
                 text_position: None,
                 string_position: None,
+                scroll_offset_y: 0.0,
             }));
         }
         let best = best_presented_hit_candidate(
@@ -1294,6 +1309,7 @@ impl PresentedHitIndex {
             region: *region,
             text_position,
             string_position: self.resolve_string_position(*region, query.x(), query.y()),
+            scroll_offset_y: 0.0,
         }))
     }
 

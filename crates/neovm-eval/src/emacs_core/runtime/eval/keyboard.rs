@@ -10158,6 +10158,22 @@ impl crate::emacs_core::eval::Context {
             ));
         };
 
+        // A walk of the presented geometry starts from the presented Y: a body
+        // shown scrolled past its presentation (a scroll surface) is offset
+        // from it, and the raw pointer Y lands rows above the click.
+        let walk_y = eval
+            .command_loop
+            .keyboard
+            .kboard
+            .presented_mouse_observation
+            .filter(|observation| {
+                observation.frame_id == frame_id
+                    && observation.x.to_bits() == x.to_bits()
+                    && observation.y.to_bits() == y.to_bits()
+            })
+            .and_then(|observation| observation.hit)
+            .map_or(y, |hit| hit.presentation_y(y));
+
         let stale_deleted_window =
             match Self::resolve_presented_mouse_position(frame, frame_id, x, y, eval) {
                 PresentedMousePosition::Resolved(position) => {
@@ -10171,7 +10187,7 @@ impl crate::emacs_core::eval::Context {
                             fallback,
                             frame_id: frame.id.0,
                             frame_x: x.round() as i64,
-                            frame_y: y.round() as i64,
+                            frame_y: walk_y.round() as i64,
                         };
                     }
                     return MousePosition::Resolved(position);
@@ -10181,7 +10197,7 @@ impl crate::emacs_core::eval::Context {
             };
 
         let frame_x = x.round() as i64;
-        let frame_y = y.round() as i64;
+        let frame_y = walk_y.round() as i64;
         if !stale_deleted_window
             && frame.effective_window_system().is_some()
             && frame.active_presentation().is_some()

@@ -165,6 +165,7 @@ fn linear_region_hit(
         region,
         text_position,
         string_position,
+        scroll_offset_y: 0.0,
     }
 }
 
@@ -183,6 +184,7 @@ fn linear_hit(index: &PresentedHitIndex, x: f32, y: f32) -> Option<PresentedHit>
             ),
             text_position: None,
             string_position: None,
+            scroll_offset_y: 0.0,
         });
     }
     let mut best: Option<&PresentedHitRegion> = None;
