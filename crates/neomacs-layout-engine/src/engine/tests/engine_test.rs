@@ -147,6 +147,10 @@ mod layout_validity;
 mod lazy_text_hit_test;
 #[path = "invisible_hit_agreement_test.rs"]
 mod invisible_hit_agreement_test;
+#[path = "tab_line_hit_test.rs"]
+mod tab_line_hit_test;
+#[path = "below_last_line_press_test.rs"]
+mod below_last_line_press_test;
 #[path = "mini_window_still_test.rs"]
 mod mini_window_still_test;
 #[path = "mode_line_gate_engine_test.rs"]
