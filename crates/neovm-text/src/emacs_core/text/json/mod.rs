@@ -1500,24 +1500,44 @@ fn json_parse_string_with_symbols(args: Vec<Value>, mode: SymbolMode) -> EvalRes
 /// current point (after leading whitespace), leaves trailing buffer content
 /// untouched, and advances point to just after the parsed value.
 #[doc(hidden)]
+/// First window `json-parse-buffer` copies after point, in bytes.
+const JSON_PARSE_BUFFER_WINDOW: usize = 16 * 1024;
+
 pub fn builtin_json_parse_buffer<H: EditHost>(host: &mut H, args: Vec<Value>) -> EvalResult {
     let opts = parse_parse_kwargs(&args, 0, host.symbol_mode())?;
-    let (input, point_base) = {
-        let (edit, _vars) = host.edit_and_vars();
-        let buf = edit
-            .buffers
-            .current_buffer()
-            .ok_or_else(|| signal("error", vec![Value::string("No current buffer")]))?;
-        let accessible = buf.accessible_emacs_byte_region();
-        let point_base = buf.point_emacs_byte_pos();
-        let input = buf
-            .buffer_substring_lisp_string_range(EmacsByteRange::new(point_base, accessible.end()));
-        (input, point_base)
+    // Copy a window after point, not the rest of the buffer: reading a JSONL
+    // buffer value by value would otherwise copy the remaining text on every
+    // call (quadratic time and garbage).  A value that ends before the window
+    // does is complete; otherwise, or on an error, the window doubles until it
+    // reaches the end of the accessible region, where the parse is final.
+    let mut window = JSON_PARSE_BUFFER_WINDOW;
+    let (result, point_base, consumed) = loop {
+        let (input, point_base, at_end) = {
+            let (edit, _vars) = host.edit_and_vars();
+            let buf = edit
+                .buffers
+                .current_buffer()
+                .ok_or_else(|| signal("error", vec![Value::string("No current buffer")]))?;
+            let accessible = buf.accessible_emacs_byte_region();
+            let point_base = buf.point_emacs_byte_pos();
+            let rest = accessible.end().saturating_offset_from(point_base).get();
+            let len = rest.min(window);
+            let input = buf.buffer_substring_lisp_string_range(EmacsByteRange::new(
+                point_base,
+                point_base.add_len(EmacsByteLen::new(len)),
+            ));
+            (input, point_base, len == rest)
+        };
+        let mut parser = JsonParser::new(input.as_bytes(), input.is_multibyte(), opts.clone());
+        match parser.parse() {
+            Ok(value) if at_end || parser.pos < input.as_bytes().len() => {
+                break (value, point_base, parser.pos);
+            }
+            Err(err) if at_end => return Err(err),
+            _ => window = window.saturating_mul(4),
+        }
     };
-
-    let mut parser = JsonParser::new(input.as_bytes(), input.is_multibyte(), opts);
-    let result = parser.parse()?;
-    let new_point = point_base.add_len(EmacsByteLen::new(parser.pos));
+    let new_point = point_base.add_len(EmacsByteLen::new(consumed));
     let (edit, _vars) = host.edit_and_vars();
     if let Some(current_id) = edit.buffers.current_buffer_id() {
         let _ = edit
