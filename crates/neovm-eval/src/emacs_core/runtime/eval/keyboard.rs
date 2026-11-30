@@ -5614,7 +5614,11 @@ impl crate::emacs_core::eval::Context {
                     return Ok(ReadCharInputOutcome::SuppressedMotion);
                 }
                 self.clear_current_message_for_keyboard_input();
-                let event = self.make_lispy_movement(x, y, target_frame_id);
+                // A drag's motion has no presented hit of its own, so its
+                // posn must come from the walk, as a press's does: the window
+                // point here would pin every drag to one position.
+                let position = self.resolved_mouse_position(x, y, target_frame_id);
+                let event = Value::list(vec![Value::symbol("mouse-movement"), position]);
                 self.command_loop.store_kbd_macro_event(event);
                 Ok(ReadCharInputOutcome::Event(event))
             }
@@ -7365,8 +7369,14 @@ impl crate::emacs_core::eval::Context {
         let frame_x = x.round() as i64;
         let frame_y = y.round() as i64;
         if frame.effective_window_system().is_some() && frame.active_presentation().is_some() {
-            return MousePosition::Resolved(Self::mouse_posn_descriptor_value(
-                MousePosnDescriptor {
+            // No presented hit for this pixel (a drag's motion has none): the
+            // walk places it, and the bare frame posn stays the answer only
+            // when the walk cannot.
+            return MousePosition::WindowPointFallback {
+                frame_id: frame.id.0,
+                frame_x,
+                frame_y,
+                fallback: Self::mouse_posn_descriptor_value(MousePosnDescriptor {
                     window_or_frame: Value::make_frame(frame.id.0),
                     area: None,
                     x: frame_x,
@@ -7380,8 +7390,8 @@ impl crate::emacs_core::eval::Context {
                         anchor_x: None,
                         anchor_y: None,
                     },
-                },
-            ));
+                }),
+            };
         }
         let frame_height = frame.height as i64;
         let menu_bar_height = frame.menu_bar_height as i64;

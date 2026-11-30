@@ -720,8 +720,14 @@ fn presented_region_drives_exact_gnu_mouse_position_and_rejects_stale_observatio
         .unwrap();
     let event = neovm_value::value::list_to_vec(&event).unwrap();
     let position = neovm_value::value::list_to_vec(&event[1]).unwrap();
-    assert_eq!(position[0], Value::make_frame(frame_id.0));
-    assert!(position[1].is_nil());
+    // With no presented hit the press is placed as `posn-at-x-y' places the
+    // same frame pixel, as GNU's one `make_lispy_position' does for both.
+    let walked = eval
+        .eval_str("(posn-at-x-y 22 12 (window-frame (selected-window)))")
+        .unwrap();
+    let walked = neovm_value::value::list_to_vec(&walked).unwrap();
+    assert_eq!(position[0], walked[0]);
+    assert_eq!(position[5], walked[5]);
     assert!(
         eval.resolve_text_area_help_echo_event(frame_id, 22, 12)
             .is_none(),
@@ -3397,5 +3403,35 @@ fn presented_mouse_position_from_before_a_text_edit_is_not_reported() {
         press(&mut eval),
         Value::fixnum(7),
         "a presentation from before the edit must not name the old text's position"
+    );
+
+    // A drag's motion carries no presented hit; its posn comes from the same
+    // walk a press falls back to, never the window point (which pinned every
+    // drag to one position and made mouse selections one character long).
+    eval.eval_str(
+        "(progn (setq track-mouse t)
+           (fset 'posn-at-x-y
+                 (lambda (&rest _)
+                   (list (selected-window) 42 '(2 . 2) 0 nil 42 '(0 . 0) nil '(0 . 0) '(8 . 16)))))",
+    )
+    .unwrap();
+    assert_eq!(press(&mut eval), Value::fixnum(42), "a stale press asks the walk");
+    let movement = eval
+        .handle_read_char_input_event(
+            InputEvent::MouseMove {
+                x: 30.0,
+                y: 12.0,
+                modifiers: Modifiers::none(),
+                target_frame_id: frame_id.0,
+            },
+            TtyInputDecoding::KeyboardCodingSystem,
+        )
+        .unwrap()
+        .expect("movement event");
+    let movement = neovm_value::value::list_to_vec(&movement).unwrap();
+    assert_eq!(
+        neovm_value::value::list_to_vec(&movement[1]).unwrap()[5],
+        Value::fixnum(42),
+        "a drag's motion is placed by the walk"
     );
 }
