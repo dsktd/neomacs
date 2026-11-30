@@ -569,6 +569,9 @@ impl<'a> WindowFrameInfoRenderRequest<'a> {
             buffer_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::new(
                 self.params.buffer_modiff as u64,
             ),
+            buffer_chars_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::new(
+                self.params.buffer_chars_modiff as u64,
+            ),
             bounds: Rect::new(
                 self.params.bounds.x,
                 self.params.bounds.y,

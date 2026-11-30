@@ -81,6 +81,7 @@ fn golden_state() -> FrameDisplayState {
         window_end: 12,
         buffer_size: 100,
         buffer_modiff: crate::presentation_origin::BufferModiff::default(),
+        buffer_chars_modiff: crate::presentation_origin::BufferModiff::default(),
         bounds: Rect::new(0.0, 0.0, 128.0, 32.0),
         geometry: Default::default(),
         line_number_field: None,

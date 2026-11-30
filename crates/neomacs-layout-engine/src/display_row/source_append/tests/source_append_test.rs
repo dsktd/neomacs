@@ -11794,6 +11794,7 @@ fn test_display_space_window_params() -> WindowParams {
         point: 1,
         buffer_size: 1,
         buffer_modiff: 0,
+        buffer_chars_modiff: 0,
         buffer_begv: 1,
         display_line_numbers: DisplayLineNumbersMode::Off,
         hscroll: 0,

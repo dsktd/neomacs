@@ -26,6 +26,8 @@ fn install_test_text_body_hit_index(
                 buffer_size: 0,
                 buffer_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::default(
                 ),
+                buffer_chars_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::default(
+                ),
                 bounds,
                 geometry: neomacs_display_protocol::PresentedWindowGeometry::default(),
                 line_number_field: None,

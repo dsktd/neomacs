@@ -1339,6 +1339,7 @@ fn tall_cursors_clip_to_window_text_body_for_all_styles() {
         window_end: 10,
         buffer_size: 10,
         buffer_modiff: Default::default(),
+        buffer_chars_modiff: Default::default(),
         bounds: Rect::new(0.0, 0.0, 656.0, 153.0),
         geometry: PresentedWindowGeometry::Complete {
             cell_origin: PresentedCellOrigin::default(),

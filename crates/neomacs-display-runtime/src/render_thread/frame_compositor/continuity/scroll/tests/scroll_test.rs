@@ -20,6 +20,7 @@ fn window(buffer_id: u64, window_start: i64, modiff: u64) -> WindowInfo {
     let mut info = window_at(window_start);
     info.buffer_id = buffer_id;
     info.buffer_modiff = BufferModiff::new(modiff);
+    info.buffer_chars_modiff = BufferModiff::new(modiff);
     info
 }
 
@@ -31,6 +32,7 @@ fn window_at(window_start: i64) -> WindowInfo {
         window_end: window_start + 100,
         buffer_size: 10_000,
         buffer_modiff: BufferModiff::new(1),
+        buffer_chars_modiff: BufferModiff::new(1),
         bounds: neomacs_display_protocol::types::Rect::new(0.0, 0.0, 800.0, 600.0),
         geometry: neomacs_display_protocol::PresentedWindowGeometry::default(),
         line_number_field: None,
@@ -194,6 +196,24 @@ fn an_equal_length_edit_is_ambiguous_even_though_every_range_still_matches() {
         }
     );
     assert_eq!(got.exact_pixels(), None);
+}
+
+#[test]
+fn fontifying_newly_shown_text_keeps_the_scroll_exact() {
+    // Scrolling onto text never shown before runs jit-lock, whose face
+    // properties bump MODIFF but not CHARS_MODIFF. The characters are the
+    // same, so the rows still match and the scroll must animate, not jump.
+    let before = [text_row(100, 120, 16.0)];
+    let after = [text_row(100, 120, 0.0)];
+    let mut fontified = window(7, 120, 1);
+    fontified.buffer_modiff = BufferModiff::new(2);
+    let got = displacement(
+        &window(7, 100, 1),
+        &fontified,
+        &refs(&before),
+        &refs(&after),
+    );
+    assert_eq!(got.exact_pixels(), Some(16.0));
 }
 
 #[test]

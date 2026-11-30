@@ -75,6 +75,7 @@ fn make_window_info(window_id: i64, selected: bool, x: f32, y: f32, w: f32, h: f
         window_end: 100,
         buffer_size: 200,
         buffer_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::default(),
+        buffer_chars_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::default(),
         bounds: Rect::new(x, y, w, h),
         geometry: PresentedWindowGeometry::Complete {
             cell_origin: PresentedCellOrigin::default(),

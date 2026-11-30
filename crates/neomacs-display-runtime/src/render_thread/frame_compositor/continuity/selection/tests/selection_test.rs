@@ -9,6 +9,7 @@ fn window(id: i64, selected: bool) -> WindowInfo {
         window_end: 100,
         buffer_size: 1000,
         buffer_modiff: BufferModiff::new(1),
+        buffer_chars_modiff: BufferModiff::new(1),
         bounds: Rect::new(id as f32 * 100.0, 0.0, 100.0, 600.0),
         geometry: neomacs_display_protocol::PresentedWindowGeometry::default(),
         line_number_field: None,

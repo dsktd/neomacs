@@ -158,6 +158,7 @@ fn make_window_info(window_id: i64, buffer_id: u64, window_start: i64, bounds: R
         window_end: window_start + 200,
         buffer_size: 10_000,
         buffer_modiff: crate::presentation_origin::BufferModiff::default(),
+        buffer_chars_modiff: crate::presentation_origin::BufferModiff::default(),
         bounds,
         geometry: PresentedWindowGeometry::Complete {
             cell_origin: PresentedCellOrigin::default(),

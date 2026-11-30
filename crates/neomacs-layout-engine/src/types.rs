@@ -296,6 +296,8 @@ pub struct WindowParams {
     pub buffer_size: i64,
     /// The displayed buffer's `MODIFF` at layout time.
     pub buffer_modiff: i64,
+    /// The displayed buffer's `CHARS_MODIFF` at layout time.
+    pub buffer_chars_modiff: i64,
     /// Accessible start (BEGV) in layout 0-based char coordinates.
     pub buffer_begv: i64,
 

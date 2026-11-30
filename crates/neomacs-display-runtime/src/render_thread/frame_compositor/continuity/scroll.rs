@@ -58,7 +58,9 @@ pub(in crate::render_thread) enum AmbiguityReason {
     BufferChanged,
     /// The text changed under the viewport. An equal-length edit leaves every
     /// character range plausible while the text beneath differs, so a row match
-    /// here would be wrong rather than merely uncertain.
+    /// here would be wrong rather than merely uncertain. Only character changes
+    /// count: text-property changes such as jit-lock fontifying newly exposed
+    /// text leave the characters, and so every row's identity, intact.
     ModiffChanged,
     /// Rows matched, but not one-to-one, so no single row is *the* anchor.
     NoUniqueRow,
@@ -202,7 +204,7 @@ const DISPLACEMENT_AGREEMENT_EPSILON: f32 = 0.5;
 /// How far `curr`'s viewport moved relative to `prev`.
 ///
 /// Returns [`ScrollDisplacement::Exact`] only when all of these hold:
-/// the same buffer is shown, its modification tick is unchanged, at least one
+/// the same buffer is shown, its character modification tick is unchanged, at least one
 /// row is uniquely matched on both sides, and every matched row agrees on the
 /// distance. Any failure yields the direction plus a reason, and the caller
 /// decides what to do without a fabricated number.
@@ -224,7 +226,7 @@ pub(in crate::render_thread) fn displacement(
             direction,
         };
     }
-    if prev.buffer_modiff != curr.buffer_modiff {
+    if prev.buffer_chars_modiff != curr.buffer_chars_modiff {
         return ScrollDisplacement::Ambiguous {
             reason: AmbiguityReason::ModiffChanged,
             direction,

@@ -1176,6 +1176,14 @@ pub struct WindowInfo {
     /// changed, which makes a row match wrong rather than merely ambiguous.
     /// `buffer_size` is not a substitute for the same reason.
     pub buffer_modiff: crate::presentation_origin::BufferModiff,
+    /// The displayed buffer's character modification tick, GNU's `CHARS_MODIFF`.
+    ///
+    /// Unlike `buffer_modiff` this ignores text-property changes, so
+    /// fontification (jit-lock putting faces on newly shown text) does not move
+    /// it. Scroll measurement compares this one: a property change cannot make
+    /// a character range show different text, and any layout change it causes
+    /// shows up as disagreeing row displacements instead.
+    pub buffer_chars_modiff: crate::presentation_origin::BufferModiff,
     /// Frame-absolute window bounds (includes mode-line)
     pub bounds: Rect,
     /// Atomically installed geometry from the same presentation.
@@ -2345,6 +2353,9 @@ impl FrameGlyphBuffer {
             window_end,
             buffer_size,
             buffer_modiff,
+            // A hand-assembled window has one tick; treat every change as a
+            // character change, the conservative reading for scroll matching.
+            buffer_chars_modiff: buffer_modiff,
             bounds: Rect::new(x, y, width, height),
             geometry: PresentedWindowGeometry::Skipped {
                 cell_origin: PresentedCellOrigin::default(),

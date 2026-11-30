@@ -34,6 +34,7 @@ fn window_params() -> WindowParams {
         point: 0,
         buffer_size: 0,
         buffer_modiff: 0,
+        buffer_chars_modiff: 0,
         buffer_begv: 0,
         display_line_numbers: DisplayLineNumbersMode::Off,
         hscroll: 0,

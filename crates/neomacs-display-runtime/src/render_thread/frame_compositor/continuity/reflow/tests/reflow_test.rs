@@ -28,6 +28,7 @@ fn window(buffer_id: u64, modiff: u64) -> WindowInfo {
         window_end: 200,
         buffer_size: 10_000,
         buffer_modiff: BufferModiff::new(modiff),
+        buffer_chars_modiff: BufferModiff::new(modiff),
         bounds: neomacs_display_protocol::types::Rect::new(0.0, 0.0, 800.0, 600.0),
         geometry: neomacs_display_protocol::PresentedWindowGeometry::default(),
         line_number_field: None,

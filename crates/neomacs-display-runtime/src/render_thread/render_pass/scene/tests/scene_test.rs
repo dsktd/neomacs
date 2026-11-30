@@ -116,6 +116,7 @@ fn window(
         window_end: 100,
         buffer_size: 1000,
         buffer_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::new(1),
+        buffer_chars_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::new(1),
         bounds,
         geometry: Default::default(),
         line_number_field: None,

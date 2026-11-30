@@ -61,6 +61,7 @@ fn window_params() -> WindowParams {
         point: 10,
         buffer_size: 210,
         buffer_modiff: 0,
+        buffer_chars_modiff: 0,
         buffer_begv: 0,
         display_line_numbers: DisplayLineNumbersMode::Off,
         hscroll: 4,
@@ -386,6 +387,7 @@ fn window_info(params: &WindowParams) -> WindowInfo {
         window_end: 101,
         buffer_size: params.buffer_size,
         buffer_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::default(),
+        buffer_chars_modiff: neomacs_display_protocol::presentation_origin::BufferModiff::default(),
         bounds: params.bounds,
         geometry: neomacs_display_protocol::frame_glyphs::PresentedWindowGeometry::Complete {
             cell_origin: Default::default(),

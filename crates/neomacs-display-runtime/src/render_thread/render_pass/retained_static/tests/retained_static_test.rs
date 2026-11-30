@@ -827,6 +827,7 @@ fn tall_cursor_window_info(
         window_end: 100,
         buffer_size: 100,
         buffer_modiff: Default::default(),
+        buffer_chars_modiff: Default::default(),
         bounds: outer,
         geometry: PresentedWindowGeometry::Complete {
             cell_origin: PresentedCellOrigin::default(),
