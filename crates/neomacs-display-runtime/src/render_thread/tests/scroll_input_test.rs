@@ -9,6 +9,7 @@ fn target() -> ScrollTarget {
         height: 64.0,
         scale: 2.0,
         x11_factor: 1.0,
+        coalesce: true,
         modifiers: 0,
         device: Some(DeviceId::from_raw(4)),
     }
@@ -171,4 +172,30 @@ fn pixel_reversals_conserve_net_displacement() {
         }
     }
     assert_eq!(actual, 0.0);
+}
+
+#[test]
+fn uncoalesced_value120_wheel_units_scroll_by_pixels() {
+    // pixel-scroll-precision-mode sets mwheel-coalesce-scroll-events to nil:
+    // a high-resolution wheel's 15/120 steps then reach Lisp as pixel deltas
+    // (height^(2/3) per wheel unit, as GTK and GNU xterm.c), keeping the rest.
+    let mut input = ScrollInput::default();
+    let mut t = target();
+    t.coalesce = false;
+    let mut sum = 0.0;
+    for _ in 0..8 {
+        match input.convert(MouseScrollDelta::LineDelta(0.0, -0.125), t, TouchPhase::Moved) {
+            Some(ScrollDelta::Pixels { x, y }) => {
+                assert_eq!(x, 0.0);
+                sum += y;
+            }
+            other => panic!("expected pixels, got {other:?}"),
+        }
+    }
+    assert_eq!(sum, -16.0);
+    // A notched wheel still moves: one detent is one wheel unit of pixels.
+    assert_eq!(
+        input.convert(MouseScrollDelta::LineDelta(0.0, 1.0), t, TouchPhase::Moved),
+        Some(ScrollDelta::Pixels { x: 0.0, y: 16.0 })
+    );
 }

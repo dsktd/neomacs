@@ -1652,6 +1652,9 @@ impl RenderApp {
                 x11_factor: frame
                     .map(|frame| frame.scroll_input_policy.x11_delta_factor)
                     .unwrap_or(1.0),
+                coalesce: frame
+                    .map(|frame| frame.scroll_input_policy.coalesce_wheel)
+                    .unwrap_or(true),
                 modifiers: self.modifiers,
                 device,
             };

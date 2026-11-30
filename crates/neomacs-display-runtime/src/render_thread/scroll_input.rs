@@ -13,6 +13,8 @@ pub(super) struct ScrollTarget {
     pub height: f32,
     pub scale: f64,
     pub x11_factor: f64,
+    /// `mwheel-coalesce-scroll-events`: nil sends wheel units as pixels.
+    pub coalesce: bool,
     pub modifiers: u32,
     pub device: Option<DeviceId>,
 }
@@ -46,6 +48,12 @@ impl ScrollInput {
             self.reset();
         }
         let (units, mut x, mut y) = match delta {
+            // GNU xterm.c sends XI2 wheel valuators as precise pixel events
+            // when scroll events are not coalesced; Wayland value120 wheel
+            // units are the same normalized increments.
+            MouseScrollDelta::LineDelta(x, y) if !target.coalesce => {
+                (Units::Continuous, x as f64, y as f64)
+            }
             MouseScrollDelta::LineDelta(x, y) => (Units::Lines, x as f64, y as f64),
             MouseScrollDelta::ContinuousLineDelta(x, y) => (Units::Continuous, x as f64, y as f64),
             MouseScrollDelta::PixelDelta(p) => {

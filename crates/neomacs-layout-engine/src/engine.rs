@@ -4968,6 +4968,14 @@ impl LayoutEngine {
             .and_then(|value| value.as_number_f64())
             .filter(|factor| factor.is_finite())
             .unwrap_or(1.0);
+        // keyboard.c's mwheel-coalesce-scroll-events: nil (as set by
+        // pixel-scroll-precision-mode) asks for precise wheel events.
+        frame_display_state.scroll_input_policy.coalesce_wheel =
+            crate::neovm_bridge::visible_value(
+                evaluator,
+                crate::fixed_symbols::MWHEEL_COALESCE_SCROLL_EVENTS.id(),
+            )
+            .is_none_or(|value| !value.is_nil());
         let sealed_face_arena = match face_seal.seal(&frame_display_state.faces, frame_face_epoch) {
             Ok(arena) => arena,
             Err(error) => {

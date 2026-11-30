@@ -61,6 +61,7 @@ pub(crate) static USE_DEFAULT_FONT_FOR_SYMBOLS: WellKnown = WellKnown::UseDefaul
 pub(crate) static CHAR_SCRIPT_TABLE: WellKnown = WellKnown::CharScriptTable;
 pub(crate) static FRAME_ALPHA_LOWER_LIMIT: WellKnown = WellKnown::FrameAlphaLowerLimit;
 pub(crate) static X_SCROLL_EVENT_DELTA_FACTOR: WellKnown = WellKnown::XScrollEventDeltaFactor;
+pub(crate) static MWHEEL_COALESCE_SCROLL_EVENTS: WellKnown = WellKnown::MwheelCoalesceScrollEvents;
 pub(crate) static TAB_BAR_BUTTON_MARGIN: WellKnown = WellKnown::TabBarButtonMargin;
 pub(crate) static TAB_BAR_BUTTON_RELIEF: WellKnown = WellKnown::TabBarButtonRelief;
 
