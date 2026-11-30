@@ -7348,6 +7348,17 @@ impl crate::emacs_core::eval::Context {
         };
 
         if let Some(position) = Self::make_presented_mouse_position(frame, frame_id, x, y, eval) {
+            if let Some(fallback) = Self::stale_presented_text_fallback(frame, &position, eval) {
+                // The presentation's buffer positions predate an edit, so walk
+                // the current text for the same pixel, as GNU's
+                // `make_lispy_position` would after its redisplay.
+                return MousePosition::WindowPointFallback {
+                    fallback,
+                    frame_id: frame.id.0,
+                    frame_x: x.round() as i64,
+                    frame_y: y.round() as i64,
+                };
+            }
             return MousePosition::Resolved(position);
         }
 
@@ -7646,6 +7657,35 @@ impl crate::emacs_core::eval::Context {
             button,
             observation.hit?.region().kind(),
         )
+    }
+
+    /// POSITION with the window point in place of its buffer position, when
+    /// that position comes from a presentation laid out before the window's
+    /// buffer text last changed. It then names other text, off by as much as
+    /// the edit inserted or deleted.
+    fn stale_presented_text_fallback(
+        frame: &crate::emacs_core::eval::data::window_state::Frame,
+        position: &Value,
+        eval: &Self,
+    ) -> Option<Value> {
+        let mut slots = neovm_value::value::list_to_vec(position)?;
+        if slots.len() < 6 || slots[5].as_fixnum().is_none() {
+            return None;
+        }
+        let window_id = neovm_edit::emacs_core::display_metrics::WindowId(slots[0].as_window_id()?);
+        let freshness = frame
+            .active_window_presentation(window_id)?
+            .display_snapshot()
+            .layout_freshness
+            .as_ref()?;
+        let buffer = eval.edit.buffers.get(freshness.buffer.id)?;
+        if buffer.chars_modified_tick() == freshness.buffer.chars_modified_tick {
+            return None;
+        }
+        let point = Value::fixnum(Self::window_point(frame.find_window(window_id)?)?);
+        slots[1] = point;
+        slots[5] = point;
+        Some(Value::list(slots))
     }
 
     #[doc(hidden)]

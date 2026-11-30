@@ -3290,3 +3290,112 @@ fn read_event_inside_execute_kbd_macro_updates_last_input_event() {
         "((mouse-1 down-mouse-1 mouse-1 0) (down-mouse-1 mouse-1))"
     );
 }
+
+/// A presentation laid out before the buffer text changed names positions in
+/// the old text. A click on it must not move point by the size of the edit:
+/// GNU reads the position from a matrix redisplay rebuilt for the new text.
+#[test]
+fn presented_mouse_position_from_before_a_text_edit_is_not_reported() {
+    use crate::window::display::WindowDisplayContextExt;
+    let mut eval = crate::test_utils::new_context();
+    let buffer = eval.buffer_manager_mut().create_buffer("presented-stale");
+    eval.buffer_manager_mut().set_current(buffer);
+    eval.buffer_manager_mut()
+        .get_mut(buffer)
+        .unwrap()
+        .insert("abcdefg");
+    let frame_id = eval
+        .frame_manager_mut()
+        .create_frame("presented-stale", 200, 100, buffer);
+    let window_id = eval
+        .frame_manager()
+        .get(frame_id)
+        .expect("frame")
+        .selected_window;
+    let freshness = eval
+        .window_display_snapshot_freshness(frame_id, window_id, buffer)
+        .expect("freshness");
+    {
+        let frame = eval.frame_manager_mut().get_mut(frame_id).unwrap();
+        frame.set_window_system(Some(Value::symbol("neo")));
+        neovm_display::test_support::authority::prepare_and_activate_display_presentation_for_test(
+            frame,
+            crate::window::geometry::PresentationId::new(1),
+            vec![crate::window::WindowDisplaySnapshot {
+                point_rows: None,
+                window_id,
+                regions: crate::window::PresentedWindowRegions {
+                    outer: neomacs_display_protocol::types::Rect::new(10.0, 5.0, 180.0, 90.0),
+                    text_body: neomacs_display_protocol::types::Rect::new(20.0, 10.0, 160.0, 70.0),
+                    ..Default::default()
+                },
+                regions_materialized: true,
+                layout_freshness: Some(freshness),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    }
+    let protocol_window = neomacs_display_protocol::DisplayWindowId::new(window_id.0 as i64);
+    let presented_hit = || {
+        neomacs_display_protocol::PresentedHitIndex::from_parts(
+            neomacs_display_protocol::PresentationId::new(1),
+            vec![neomacs_display_protocol::PresentedHitRegion::new(
+                Some(protocol_window),
+                neomacs_display_protocol::PresentedRegionKind::TextBody,
+                neomacs_display_protocol::FrameRect::new(20.0, 10.0, 160.0, 70.0).unwrap(),
+                0,
+            )],
+            vec![neomacs_display_protocol::PresentedTextPosition::new(
+                protocol_window,
+                neomacs_display_protocol::FrameRect::new(20.0, 10.0, 8.0, 16.0).unwrap(),
+                7,
+                0,
+                0,
+            )],
+        )
+        .unwrap()
+        .resolve(neomacs_display_protocol::PresentedHitQuery::new(
+            settled_point(neomacs_display_protocol::PresentationId::new(1), 22.0, 12.0),
+        ))
+        .unwrap()
+    };
+    let press = |eval: &mut crate::emacs_core::Context| {
+        feed(
+            eval,
+            InputEvent::PresentedRegion {
+                presentation: 1,
+                hit: presented_hit(),
+                x: 22.0,
+                y: 12.0,
+                target_frame_id: frame_id.0,
+            },
+            frame_id,
+        );
+        let event = eval
+            .handle_read_char_input_event(
+                InputEvent::MousePress {
+                    button: MouseButton::Left,
+                    x: 22.0,
+                    y: 12.0,
+                    modifiers: Modifiers::none(),
+                    target_frame_id: frame_id.0,
+                },
+                TtyInputDecoding::KeyboardCodingSystem,
+            )
+            .unwrap()
+            .unwrap();
+        let event = neovm_value::value::list_to_vec(&event).unwrap();
+        neovm_value::value::list_to_vec(&event[1]).unwrap()[5]
+    };
+    assert_eq!(press(&mut eval), Value::fixnum(7), "a fresh presentation answers");
+
+    // Text inserted before the presented position shifts it by 1000.
+    eval.eval_str("(save-excursion (goto-char (point-min)) (insert (make-string 1000 ?x)))")
+        .unwrap();
+    assert_ne!(
+        press(&mut eval),
+        Value::fixnum(7),
+        "a presentation from before the edit must not name the old text's position"
+    );
+}
