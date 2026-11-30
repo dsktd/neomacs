@@ -7736,6 +7736,15 @@ impl crate::emacs_core::eval::Context {
         }
         let hit = observation.hit?;
         let region = hit.region();
+        if region.kind() == neomacs_display_protocol::PresentedRegionKind::TextBody
+            && hit.text_position().is_none()
+            && frame.effective_window_system().is_some()
+        {
+            // Body pixels with no text, such as below the last line: GNU's
+            // `buffer_posn_from_coords` walks them to the nearest row's end
+            // (point-max below the last one), never to the window point.
+            return None;
+        }
         // Delegated, not re-derived: `WindowPart::posn` is GNU's own table
         // (src/keyboard.c:5900-5990), and the hand-written copy that used to
         // live here had drifted from it on both dividers.
