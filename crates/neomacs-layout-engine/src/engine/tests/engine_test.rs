@@ -177,6 +177,8 @@ mod display_line_numbers_scroll_perf_test;
 mod fontset_context_test;
 #[path = "ghostel_perf_bench_test.rs"]
 mod ghostel_perf_bench_test;
+#[path = "invisible_hit_agreement_test.rs"]
+mod invisible_hit_agreement_test;
 #[path = "../../tests/engine_layout_validity_test.rs"]
 mod layout_validity;
 #[path = "lazy_text_hit_test.rs"]
