@@ -81,6 +81,7 @@ fn presented_window(id: i64) -> crate::frame_glyphs::WindowInfo {
         window_end: 100,
         buffer_size: 1000,
         buffer_modiff: crate::presentation_origin::BufferModiff::new(1),
+        buffer_chars_modiff: crate::presentation_origin::BufferModiff::new(1),
         bounds: crate::types::Rect::new(0.0, 0.0, 800.0, 600.0),
         geometry: crate::PresentedWindowGeometry::default(),
         line_number_field: None,
