@@ -815,7 +815,10 @@ impl<'a> SnapshotWindowGeometry<'a> {
                     .map(|point| self.materialize_point(point))
                     .transpose();
             }
-            return Ok(None);
+            return self
+                .first_position_below(body_y)
+                .map(|point| self.materialize_point(point))
+                .transpose();
         }
         points.sort_by_key(|point| (point.x, point.col, point.buffer_pos));
         if let [p0, p1, rest @ ..] = points.as_slice()
@@ -862,8 +865,7 @@ impl<'a> SnapshotWindowGeometry<'a> {
             .iter()
             .copied()
             .find(|point| body_x < point.x.saturating_add(point.width.max(1)))
-            .or_else(|| points.last().copied())
-            .or_else(|| self.first_position_below(body_y));
+            .or_else(|| points.last().copied());
         point.map(|point| self.materialize_point(point)).transpose()
     }
 
