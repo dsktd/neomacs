@@ -145,6 +145,8 @@ mod fontset_context_test;
 mod layout_validity;
 #[path = "lazy_text_hit_test.rs"]
 mod lazy_text_hit_test;
+#[path = "invisible_hit_agreement_test.rs"]
+mod invisible_hit_agreement_test;
 #[path = "mini_window_still_test.rs"]
 mod mini_window_still_test;
 #[path = "mode_line_gate_engine_test.rs"]
