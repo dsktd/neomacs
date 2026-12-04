@@ -7,7 +7,7 @@ Status: **experimental prototype** (stages 1–2 of 4). The Elisp API surface is
 
 NeoMacs already composites three kinds of external GPU textures inline in
 buffer text — images, video frames, WPE WebKit views — each as a textured
-quad in z-order step 7 of `render_frame_glyphs`. A *shader surface* is the
+quad in z-order step 7 of `render_frame_glyphs`. A _shader surface_ is the
 fourth kind: a texture **rendered by NeoMacs itself** from a user-supplied
 WGSL fragment shader (or uploaded raw pixels), owned by an Elisp-visible id,
 placed in buffer flow with a `display` text property, and animated by the
@@ -75,12 +75,12 @@ No create call, no id: the resolver memoizes the spec content into a host
 surface id exactly like `(video :file …)` (`DisplayHost::request_surface`,
 `resolved_surfaces` memo in `main.rs`). Trade-offs versus the imperative API:
 
-| | imperative (`:id`) | declarative (`:shader`) |
-|---|---|---|
-| WGSL errors | synchronous Lisp `error` | logged once, spec renders nothing |
-| `set-uniform` | yes (same id, no recompile) | no — new uniform values = new spec = new surface |
-| lifecycle | GC-managed handle (a dropped handle frees the surface at the next GC); explicit `destroy` frees now; buffer-tied via `neomacs-surface-attach` | memoized FIFO-capped at 64 entries; eviction frees the GPU objects, and an evicted-but-visible spec re-resolves on the next redisplay walk |
-| use for | playgrounds, interactive uniforms | fire-and-forget decorations, modes, dashboards |
+|               | imperative (`:id`)                                                                                                                            | declarative (`:shader`)                                                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| WGSL errors   | synchronous Lisp `error`                                                                                                                      | logged once, spec renders nothing                                                                                                          |
+| `set-uniform` | yes (same id, no recompile)                                                                                                                   | no — new uniform values = new spec = new surface                                                                                           |
+| lifecycle     | GC-managed handle (a dropped handle frees the surface at the next GC); explicit `destroy` frees now; buffer-tied via `neomacs-surface-attach` | memoized FIFO-capped at 64 entries; eviction frees the GPU objects, and an evicted-but-visible spec re-resolves on the next redisplay walk |
+| use for       | playgrounds, interactive uniforms                                                                                                             | fire-and-forget decorations, modes, dashboards                                                                                             |
 
 ## Shader contract
 
@@ -94,11 +94,11 @@ The renderer prepends a generated prelude and compiles the concatenation
 (WGSL module-scope declarations are order-independent):
 
 - `u: NeoUniforms` at `@group(0) @binding(0)`, Shadertoy-compatible names:
-  - `u.iResolution: vec4<f32>` — surface size in *physical* pixels (xy; z = scale factor)
+  - `u.iResolution: vec4<f32>` — surface size in _physical_ pixels (xy; z = scale factor)
   - `u.iTime: f32` — seconds since creation, advancing **only while the
     surface is actually rendered** (pauses offscreen — free battery win)
   - `u.iTimeDelta: f32`, `u.iFrame: f32`
-  - `u.iMouse: vec4<f32>` — xy = hover position in *physical* pixels
+  - `u.iMouse: vec4<f32>` — xy = hover position in _physical_ pixels
     (origin bottom-left, y-up, matching `fragCoord`) while the pointer is
     over the surface; persists at the last hover position when the pointer
     leaves. zw = click state (Shadertoy semantics): while a mouse button is
@@ -111,14 +111,14 @@ The renderer prepends a generated prelude and compiles the concatenation
     and click positions (`abs(iMouse.zw)`) port unchanged, but shaders that
     relied on xy standing still between clicks will see it follow the
     pointer.
-  - 8 user `vec4<f32>` slots
+  - 40 user `vec4<f32>` slots (8 before the frame-shader region effects)
 - One accessor function per user uniform, generated from the `:uniforms`
   alist: `(speed . 2.0)` ⇒ `fn u_speed() -> f32`, `(tint . [r g b])` ⇒
   `fn u_tint() -> vec3<f32>`. Order of declaration = slot order.
 - `iChannel0: texture_2d<f32>` + `iChannel0Sampler: sampler` (bindings 1–2),
   bound via `:channel0` (imperative or declarative) accepting:
   - a **surface id** — pixel surfaces for image processing, shader surfaces
-    for multipass chains (a chain sees the source's *previous* frame,
+    for multipass chains (a chain sees the source's _previous_ frame,
     Shadertoy buffer semantics); self-reference is rejected;
   - an **`(image …)` spec** — resolved through the async image catalog
     (samples black until decoded, then picks up automatically);
@@ -127,9 +127,9 @@ The renderer prepends a generated prelude and compiles the concatenation
     `:autoplay` defaults to t in channel position (a never-playing channel
     samples black forever). Consumers that should follow the video need
     `:animate t`.
-  Channels resolve per pass, so late creation / decode completion /
-  per-frame video uploads are picked up. Unbound or missing channels sample
-  transparent black.
+    Channels resolve per pass, so late creation / decode completion /
+    per-frame video uploads are picked up. Unbound or missing channels sample
+    transparent black.
 - A fullscreen-triangle `@vertex` entry and an `@fragment` entry that calls
   `mainImage` with **Shadertoy fragCoord convention** (y-up, origin
   bottom-left): `mainImage(vec2(pos.x, u.iResolution.y - pos.y))`.
@@ -171,7 +171,7 @@ never-defined function (silently blank surface); without it, a missing
 The Ghostty / Windows Terminal `custom-shader` feature: the shader runs
 over the whole composited frame before present, with the frame bound as
 `iChannel0` and `iTime`/`iResolution`/`iMouse` live (mouse in physical px,
-y-up). UNIFORMS is the same alist as `:uniforms` — the same 8 `vec4` slots
+y-up). UNIFORMS is the same alist as `:uniforms` — the same 40 `vec4` slots
 and generated accessors (`(curvature . 0.10)` ⇒ `u_curvature()`), and
 `neomacs-frame-shader-set-uniform` writes a slot on the installed shader
 without recompiling (an error when none is installed). Example: `M-x
@@ -203,20 +203,20 @@ shown directly in the echo area.
 Mirror of the video path at every seam; the only new machinery is the
 offscreen pass and runtime WGSL compilation.
 
-| Seam | Video (template) | Surface (this feature) |
-|---|---|---|
-| protocol id | `VideoId` (`types.rs`) | `SurfaceId` |
-| wire glyph | `FrameGlyph::Video` | `FrameGlyph::Surface` |
-| matrix item | `VideoItem`, `state.videos` | `SurfaceItem`, `state.surfaces` |
-| chrome | `ChromeMedia::Video` | `ChromeMedia::Surface` |
-| spec head | `(video :file …)` | `(surface :id …)` (`display_spec.rs`) |
-| layout item | `DisplayVideoItem` / `…Kind::Video` | `DisplaySurfaceItem` / `…Kind::Surface` |
-| resolver | `resolve_video_display_property` → host request | `resolve_surface_display_property` — **no host round-trip**; the id in the spec was allocated by `neomacs-surface-create` |
-| host trait | `DisplayHost::request_video` | `DisplayHost::create_shader_surface` / `set_shader_surface_uniform` / `destroy_shader_surface` (default no-ops keep TUI/tests inert) |
-| command | `AssetCommand::VideoCreate/…` | `AssetCommand::SurfaceCreate/SurfaceSetUniform/SurfaceFree` |
-| GPU cache | `VideoCache` (upload per frame) | `ShaderSurfaceCache` (**render** per frame: offscreen pass into own texture) |
-| draw | `draw_inline_videos` (image pipeline) | `draw_inline_surfaces` (same pipeline; the image phase intentionally leaves pipeline+group0 bound for follow-on media phases) |
-| pacing | `DemandReason::Video` ← `has_playing_videos` | `DemandReason::ShaderSurface` ← `has_active_shader_surfaces` |
+| Seam        | Video (template)                                | Surface (this feature)                                                                                                               |
+| ----------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| protocol id | `VideoId` (`types.rs`)                          | `SurfaceId`                                                                                                                          |
+| wire glyph  | `FrameGlyph::Video`                             | `FrameGlyph::Surface`                                                                                                                |
+| matrix item | `VideoItem`, `state.videos`                     | `SurfaceItem`, `state.surfaces`                                                                                                      |
+| chrome      | `ChromeMedia::Video`                            | `ChromeMedia::Surface`                                                                                                               |
+| spec head   | `(video :file …)`                               | `(surface :id …)` (`display_spec.rs`)                                                                                                |
+| layout item | `DisplayVideoItem` / `…Kind::Video`             | `DisplaySurfaceItem` / `…Kind::Surface`                                                                                              |
+| resolver    | `resolve_video_display_property` → host request | `resolve_surface_display_property` — **no host round-trip**; the id in the spec was allocated by `neomacs-surface-create`            |
+| host trait  | `DisplayHost::request_video`                    | `DisplayHost::create_shader_surface` / `set_shader_surface_uniform` / `destroy_shader_surface` (default no-ops keep TUI/tests inert) |
+| command     | `AssetCommand::VideoCreate/…`                   | `AssetCommand::SurfaceCreate/SurfaceSetUniform/SurfaceFree`                                                                          |
+| GPU cache   | `VideoCache` (upload per frame)                 | `ShaderSurfaceCache` (**render** per frame: offscreen pass into own texture)                                                         |
+| draw        | `draw_inline_videos` (image pipeline)           | `draw_inline_surfaces` (same pipeline; the image phase intentionally leaves pipeline+group0 bound for follow-on media phases)        |
+| pacing      | `DemandReason::Video` ← `has_playing_videos`    | `DemandReason::ShaderSurface` ← `has_active_shader_surfaces`                                                                         |
 
 ### Per-frame flow
 
@@ -232,7 +232,7 @@ offscreen pass and runtime WGSL compilation.
    `Cadence::MaxRate` while any animated surface was drawn within the last
    ~500 ms (`active_until` stamped in the draw phase). Scroll it offscreen →
    demand retracts, `iTime` freezes; scroll back → the redisplay frame marks
-   it drawn and demand resumes. This is deliberately *stricter* than video's
+   it drawn and demand resumes. This is deliberately _stricter_ than video's
    process-wide demand — the battery lesson from the survey.
 
 ### Validation & safety
@@ -240,7 +240,7 @@ offscreen pass and runtime WGSL compilation.
 - `neomacs-surface-create` validates synchronously on the main thread with
   naga (`wgsl-in` front end + full validator) — same crate version wgpu
   itself embeds, no device needed. Errors become Lisp errors with naga's
-  span-annotated message. The render thread compiles the *same* composed
+  span-annotated message. The render thread compiles the _same_ composed
   source (shared `compose_surface_shader`), wrapped in a wgpu error scope as
   a second line of defense; a late failure marks the cache entry failed and
   the quad simply doesn't draw.
@@ -250,7 +250,7 @@ offscreen pass and runtime WGSL compilation.
   GPU rebuild (see Known gaps below for what does and does not survive).
   Capped by:
 - Dimension clamp 1..=4096 (matches `ImageCache::MAX_TEXTURE_SIZE`), uniform
-  slots capped at 8, texture at physical (scale-factor) resolution.
+  slots capped at 40, texture at physical (scale-factor) resolution.
 - Lifecycle: ids are host-allocated (`next_host_surface_id`), and
   `neomacs-surface-create` wraps the id in a **GC-managed handle** (a
   `SurfaceObj` pseudovector, like GNU's xwidget — but deliberately not
@@ -267,7 +267,7 @@ offscreen pass and runtime WGSL compilation.
   declarative memo is FIFO-capped at 64 entries with `SurfaceFree` on
   eviction; surface bytes are registered in `MediaBudget` (renderer,
   `media_budget.rs`, beside the caches it polices) on create and removed on
-  free, and an over-budget create evicts *recreatable* (declarative-spec)
+  free, and an over-budget create evicts _recreatable_ (declarative-spec)
   surfaces — the same re-resolve-on-next-walk safety argument as the memo
   cap.
 
@@ -320,7 +320,7 @@ offscreen pass and runtime WGSL compilation.
   (`MediaAccounting` events drained per frame via
   `reconcile_media_budget`), draws touch their entry (true LRU, wired in
   `layer_media.rs`), and an over-budget create evicts least-recently-used
-  *recreatable* surfaces. Eviction still targets declarative surfaces only:
+  _recreatable_ surfaces. Eviction still targets declarative surfaces only:
   imperative handles held by Lisp are never evicted (`recreatable` flag on
   `AssetCommand::SurfaceCreate`), and image/video/webkit entries are
   accounted but not evicted — their caches keep their own lifecycle
@@ -333,7 +333,7 @@ offscreen pass and runtime WGSL compilation.
   re-accounting `MediaBudget`; physical size is recomputed from the retained
   logical size so repeated rescales never drift. Pixel (`:pixels`) surfaces
   are content-defined and left untouched.
-- ~~Failed *render-thread* compiles (naga-accepts/wgpu-rejects edge) only
+- ~~Failed _render-thread_ compiles (naga-accepts/wgpu-rejects edge) only
   logged~~ FIXED: a render-thread build failure past naga pre-validation now
   sends `InputEvent::SurfaceCreateFailed { id, error }` back to the evaluator
   (mirroring the DisplayReset path), which runs the
@@ -349,7 +349,7 @@ offscreen pass and runtime WGSL compilation.
 ## Two traps hit while wiring this (checklist for the next media kind)
 
 1. **Three duplicated single-spec head lists** must all learn the new head or
-   the display property is silently misclassified as a *list of specs* and
+   the display property is silently misclassified as a _list of specs_ and
    goes inert (space reserved by nothing renders):
    `SINGLE_DISPLAY_SPEC_HEADS` (`display_spec.rs`),
    `display_spec_head_starts_list` and `display_single_spec_replacing_p`
