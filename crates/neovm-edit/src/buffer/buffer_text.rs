@@ -1949,6 +1949,30 @@ impl BufferText {
         if from >= limit {
             return None;
         }
+        // Most lines are short: scan about one index chunk in place first,
+        // and only past that ask the line index where the next `\n` is (GNU's
+        // newline region cache plays this part, src/search.c:595).
+        let probe = line_index::scan_probe_bytes();
+        if limit.get() - from.get() <= probe {
+            return self.scan_next_newline_emacs_byte(from, limit);
+        }
+        let probe_end = from.add_len(EmacsByteLen::new(probe));
+        if let Some(found) = self.scan_next_newline_emacs_byte(from, probe_end) {
+            return Some(found);
+        }
+        if let Some(found) = self.line_index_next_newline(probe_end, limit) {
+            return found;
+        }
+        self.scan_next_newline_emacs_byte(probe_end, limit)
+    }
+
+    /// [`Self::next_newline_emacs_byte`] by scanning, for a clamped,
+    /// non-empty range.
+    fn scan_next_newline_emacs_byte(
+        &self,
+        from: EmacsBytePos,
+        limit: EmacsBytePos,
+    ) -> Option<EmacsBytePos> {
         let mut base = from;
         let mut found = None;
         let _ =
@@ -2054,6 +2078,31 @@ impl BufferText {
         if from <= floor {
             return None;
         }
+        // As forward: scan about one index chunk back in place, then ask the
+        // line index for the rest.  The `\r` line ends of `selective-display`
+        // are only scanned for.
+        let probe = line_index::scan_probe_bytes();
+        if line_end != LineEnd::Newline || from.get() - floor.get() <= probe {
+            return self.scan_prev_newline_emacs_byte(from, floor, line_end);
+        }
+        let probe_start = EmacsBytePos::new(from.get() - probe);
+        if let Some(found) = self.scan_prev_newline_emacs_byte(from, probe_start, line_end) {
+            return Some(found);
+        }
+        if let Some(found) = self.line_index_prev_newline(probe_start, floor) {
+            return found;
+        }
+        self.scan_prev_newline_emacs_byte(probe_start, floor, line_end)
+    }
+
+    /// [`Self::prev_line_end_emacs_byte`] by scanning, for a clamped,
+    /// non-empty range.
+    fn scan_prev_newline_emacs_byte(
+        &self,
+        from: EmacsBytePos,
+        floor: EmacsBytePos,
+        line_end: LineEnd,
+    ) -> Option<EmacsBytePos> {
         let mut hi = from;
         let mut window = EmacsByteLen::new(256);
         while hi > floor {
