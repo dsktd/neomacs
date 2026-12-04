@@ -8689,7 +8689,7 @@ fn primary_display_host_reports_quality_policy_frame_shader_suppression() {
     neovm_core::emacs_core::DisplayHost::display_reset(&host);
     let RenderCommand::Asset(AssetCommand::FrameShaderSet {
         request: _,
-        composed: Some((_, _, uniforms)),
+        composed: Some((_, _, uniforms, _)),
     }) = cmd_rx.recv().expect("recovery command")
     else {
         panic!("display reset did not restore the frame shader");

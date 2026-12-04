@@ -610,7 +610,12 @@ fn background_alpha_survives_identity_frame_post() {
         SurfaceContract::V1,
     );
     h.renderer
-        .set_frame_post(SurfaceShaderLanguage::Wgsl, &source, &[])
+        .set_frame_post(
+            SurfaceShaderLanguage::Wgsl,
+            &source,
+            &[],
+            neomacs_display_protocol::frame_time::observe_platform_now(),
+        )
         .unwrap();
     h.renderer
         .frame_post_to_view(src.view(), &h.view, W, H, (0.0, 0.0));

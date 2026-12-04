@@ -149,6 +149,7 @@ fn suppressed_direct_frame_shader_command_reports_failure_to_evaluator() {
             "unused".to_owned(),
             crate::shader_surface::SurfaceShaderLanguage::Wgsl,
             Vec::new(),
+            neomacs_display_protocol::frame_time::observe_platform_now(),
         )),
     });
 

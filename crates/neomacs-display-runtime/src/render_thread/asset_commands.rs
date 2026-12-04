@@ -476,7 +476,7 @@ impl RenderApp {
                 }
             }
             AssetCommand::FrameShaderSet { request, composed } => match composed {
-                Some((_source, _language, _uniforms))
+                Some((_source, _language, _uniforms, _epoch))
                     if !self.render_policy.frame_post_disposition().is_enabled() =>
                 {
                     tracing::warn!(
@@ -495,9 +495,9 @@ impl RenderApp {
                             });
                     }
                 }
-                Some((source, language, uniforms)) => {
+                Some((source, language, uniforms, epoch)) => {
                     if let Some(renderer) = self.renderer.as_mut() {
-                        match renderer.set_frame_post(language, &source, &uniforms) {
+                        match renderer.set_frame_post(language, &source, &uniforms, epoch) {
                             Ok(()) => {
                                 self.comms.capabilities.acknowledge_frame_shader(
                                     request,

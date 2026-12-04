@@ -362,7 +362,9 @@ fn available(eval: &mut Context, _args: Vec<Value>) -> EvalResult {
 /// `neomacs-surface-create's :uniforms — each entry generates a `u_NAME()`
 /// accessor and its slot can be updated live with
 /// `neomacs-frame-shader-set-uniform`. nil SOURCE removes the shader.
-/// Signals on compile errors.
+/// Signals on compile errors.  Returns the shader's `iTime` zero as a
+/// `float-time` value (nil when removed), so Lisp can date things on the
+/// shader's clock: iTime = (float-time) - that value, up to the frame lead.
 fn set_frame_shader(eval: &mut Context, args: Vec<Value>) -> EvalResult {
     let symbol_mode = eval.symbol_mode();
     let language = match args.get(1).copied().filter(|value| !value.is_nil()) {
@@ -396,7 +398,9 @@ fn set_frame_shader(eval: &mut Context, args: Vec<Value>) -> EvalResult {
         surface_error("neomacs-frame-shader: no GUI display host in this session")
     })?;
     host.set_frame_shader(source).map_err(surface_error)?;
-    Ok(Value::NIL)
+    Ok(host
+        .frame_shader_epoch()
+        .map_or(Value::NIL, Value::make_float))
 }
 
 /// (neomacs-frame-shader-set-uniform NAME VALUE)

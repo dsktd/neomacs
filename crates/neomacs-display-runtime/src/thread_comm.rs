@@ -670,6 +670,8 @@ pub enum AssetCommand {
             String,
             neomacs_renderer_wgpu::shader_surface::SurfaceShaderLanguage,
             Vec<neomacs_renderer_wgpu::shader_surface::SurfaceUniformInit>,
+            // The `iTime` epoch, minted by the host so Lisp can read it too.
+            neomacs_display_protocol::frame_time::EventTime,
         )>,
     },
     /// Update one named uniform on the installed full-frame post shader

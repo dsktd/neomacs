@@ -1573,13 +1573,27 @@ struct RequestedFrameShader {
     source: String,
     language: RendererShaderLanguage,
     uniforms: Vec<SurfaceUniformInit>,
+    /// The shader's `iTime` zero, and the same instant as `float-time`
+    /// seconds, read back to Lisp so it can stamp times on the shader's clock.
+    epoch: neomacs_display_protocol::frame_time::EventTime,
+    epoch_unix: f64,
 }
 
 impl RequestedFrameShader {
     fn as_render_command_payload(
         &self,
-    ) -> (String, RendererShaderLanguage, Vec<SurfaceUniformInit>) {
-        (self.source.clone(), self.language, self.uniforms.clone())
+    ) -> (
+        String,
+        RendererShaderLanguage,
+        Vec<SurfaceUniformInit>,
+        neomacs_display_protocol::frame_time::EventTime,
+    ) {
+        (
+            self.source.clone(),
+            self.language,
+            self.uniforms.clone(),
+            self.epoch,
+        )
     }
 
     fn update_uniform(&mut self, name: &str, value: [f32; 4]) {
@@ -3656,11 +3670,19 @@ impl DisplayHost for PrimaryWindowDisplayHost {
             .render_capabilities
             .prepare_frame_shader_request(validated.is_some());
         let request = prepared.id();
+        // One read of both clocks, back to back, on the Lisp thread: the
+        // render thread's `iTime` zero is then exactly `epoch_unix` for Lisp.
+        let epoch = neomacs_display_protocol::frame_time::observe_platform_now();
+        let epoch_unix = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0.0, |d| d.as_secs_f64());
         let requested = validated.map(|(source, language, uniforms)| RequestedFrameShader {
             request,
             source,
             language,
             uniforms,
+            epoch,
+            epoch_unix,
         });
         let composed = requested
             .as_ref()
@@ -3677,6 +3699,14 @@ impl DisplayHost for PrimaryWindowDisplayHost {
             Err(poisoned) => *poisoned.into_inner() = requested,
         }
         Ok(())
+    }
+
+    fn frame_shader_epoch(&self) -> Option<f64> {
+        let requested = match self.requested_frame_shader.lock() {
+            Ok(requested) => requested,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        requested.as_ref().map(|requested| requested.epoch_unix)
     }
 
     fn set_frame_shader_uniform(&self, name: &str, value: [f32; 4]) -> Result<(), String> {
