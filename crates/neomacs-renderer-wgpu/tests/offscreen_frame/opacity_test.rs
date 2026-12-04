@@ -953,6 +953,81 @@ fn colored_uncovered_child_fill_matches_square_and_rounded() {
     }
 }
 
+use neomacs_display_protocol::frame_glyphs::ChildFrameDecor;
+
+fn draw_decorated_popup(h: &mut Harness, decor: ChildFrameDecor) -> Vec<u8> {
+    let mut parent = FrameGlyphBuffer::with_size(W as f32, H as f32);
+    parent.background = Color::WHITE;
+    let mut child = FrameGlyphBuffer::with_size(40.0, 24.0);
+    child.background = Color::GREEN;
+    child.child_decor = decor;
+    let view = h.view.clone();
+    render(h, &parent, &view);
+    h.renderer
+        .render_child_frame(
+            &h.view,
+            &child,
+            20.0,
+            10.0,
+            // The runtime clips a child to its own placed rect.
+            neomacs_display_protocol::RootSurfaceRect::new(20.0, 10.0, 40.0, 24.0).unwrap(),
+            &mut h.atlas,
+            W,
+            H,
+            false,
+            None,
+            0.0,
+            true,
+            4,
+            2.0,
+            0.3,
+            None,
+            1.0,
+            1.0,
+            [0.0; 2],
+        )
+        .expect("child picture admitted");
+    read_back(h)
+}
+
+#[test]
+fn child_frame_decor_rounds_corners_and_drops_a_soft_shadow_only_when_set() {
+    let mut h = try_harness().expect("GPU adapter required for child decor regression");
+    let below = (40, 38);
+    let right = (64, 22);
+
+    // Unset: square corner, and nothing outside the frame's clip changes,
+    // not even the global stepped shadow.
+    let plain = draw_decorated_popup(&mut h, ChildFrameDecor::default());
+    let white = px(&plain, 2, 2);
+    assert_eq!(px(&plain, below.0, below.1), white);
+    assert_eq!(px(&plain, right.0, right.1), white);
+    let green = px(&plain, 20, 10);
+    assert_eq!(px(&plain, 40, 22), green, "square corner is filled");
+
+    let styled = draw_decorated_popup(&mut h, ChildFrameDecor::new(8.0, 12.0, 0.6));
+    assert_eq!(px(&styled, 2, 2), white, "far pixels untouched");
+    assert_eq!(px(&styled, 40, 22), green, "frame center is the frame");
+    let corner = px(&styled, 20, 10);
+    assert!(
+        corner[0] > 100,
+        "rounded corner shows the parent: {corner:?}"
+    );
+    for (x, y) in [below, right] {
+        let shade = px(&styled, x, y);
+        assert!(
+            shade[0] < white[0] && shade[0] > 0 && shade[0] == shade[2],
+            "soft neutral shadow at ({x},{y}): {shade:?}"
+        );
+    }
+    let near = px(&styled, below.0, below.1);
+    let far = px(&styled, below.0, below.1 + 8);
+    assert!(
+        near[0] < far[0],
+        "shadow fades with distance: {near:?} {far:?}"
+    );
+}
+
 #[test]
 fn child_char_and_stretch_stipple_is_foreground_at_zero_background() {
     use neomacs_display_protocol::StipplePattern;

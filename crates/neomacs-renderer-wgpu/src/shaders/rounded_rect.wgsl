@@ -363,6 +363,25 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Filled mode (no inner cutout)
     if (border_width <= 0.0) {
+        // style_params.z > 0 is a soft fill (a child-frame drop shadow):
+        // the edge fades over +-z pixels, a cheap stand-in for a Gaussian
+        // blur of the box, and color2 carries the rect [min.xy, max.xy]
+        // of the frame the shadow lies under, cut out so a translucent
+        // frame does not show its own shadow through itself.
+        if (in.style_params.z > 0.0) {
+            let soft = in.style_params.z * uniforms.content_scale;
+            let shadow = 1.0 - smoothstep(-soft, soft, d_outer);
+            let cut_min = scale_position(in.color2.xy);
+            let cut_max = scale_position(in.color2.zw);
+            let d_cut = sd_rounded_box(
+                pos - (cut_min + cut_max) * 0.5,
+                (cut_max - cut_min) * 0.5,
+                radius,
+            );
+            let a = in.color.a * shadow * smoothstep(-0.5, 0.5, d_cut)
+                * uniforms.content_alpha;
+            return vec4<f32>(in.color.rgb * a, a);
+        }
         let a = in.color.a * outer_alpha * uniforms.content_alpha;
         result = vec4<f32>(in.color.rgb * a, a);
         return result;

@@ -141,12 +141,66 @@ fn child_scissor(
     surface_width: u32,
     surface_height: u32,
 ) -> Option<(u32, u32, u32, u32)> {
-    let left = (clip.x() * scale_factor).floor().max(0.0) as u32;
-    let top = (clip.y() * scale_factor).floor().max(0.0) as u32;
-    let right = ((clip.x() + clip.width()) * scale_factor)
+    expanded_scissor(clip, 0.0, scale_factor, surface_width, surface_height)
+}
+
+/// How far below a frame a soft shadow of blur `radius` is drawn.
+fn shadow_drop(radius: f32) -> f32 {
+    radius * 0.35
+}
+
+/// How far past the frame's edges a soft shadow of blur `radius` reaches.
+fn shadow_extent(radius: f32) -> f32 {
+    radius + shadow_drop(radius)
+}
+
+/// One quad of the rounded-rect SDF in soft-fill mode: the frame's shape,
+/// dropped by [`shadow_drop`], faded over `radius`, with the frame itself
+/// cut out (see `rounded_rect.wgsl`).
+fn soft_shadow_quad(
+    origin: [f32; 2],
+    size: [f32; 2],
+    corner_radius: f32,
+    radius: f32,
+    opacity: f32,
+) -> [RoundedRectVertex; 6] {
+    let [x, y] = origin;
+    let [w, h] = size;
+    let drop = shadow_drop(radius);
+    let (x0, y0) = (x - radius, y + drop - radius);
+    let (x1, y1) = (x + w + radius, y + h + drop + radius);
+    let v = |px: f32, py: f32| RoundedRectVertex {
+        position: [px, py],
+        color: [0.0, 0.0, 0.0, opacity],
+        rect_min: [x, y + drop],
+        rect_max: [x + w, y + h + drop],
+        params: [0.0, corner_radius],
+        style_params: [0.0, 0.0, radius, 0.0],
+        color2: [x, y, x + w, y + h],
+    };
+    [
+        v(x0, y0),
+        v(x1, y0),
+        v(x0, y1),
+        v(x1, y0),
+        v(x1, y1),
+        v(x0, y1),
+    ]
+}
+
+fn expanded_scissor(
+    clip: RootSurfaceRect,
+    margin: f32,
+    scale_factor: f32,
+    surface_width: u32,
+    surface_height: u32,
+) -> Option<(u32, u32, u32, u32)> {
+    let left = ((clip.x() - margin) * scale_factor).floor().max(0.0) as u32;
+    let top = ((clip.y() - margin) * scale_factor).floor().max(0.0) as u32;
+    let right = ((clip.x() + clip.width() + margin) * scale_factor)
         .ceil()
         .clamp(0.0, surface_width as f32) as u32;
-    let bottom = ((clip.y() + clip.height()) * scale_factor)
+    let bottom = ((clip.y() + clip.height() + margin) * scale_factor)
         .ceil()
         .clamp(0.0, surface_height as f32) as u32;
     if right > left && bottom > top {
@@ -614,7 +668,13 @@ impl WgpuRenderer {
         // and its radii and border widths thin proportionally.
         let frame_w = child.width * scale;
         let frame_h = child.height * scale;
-        let corner_radius = corner_radius * scale;
+        // The frame's own `child-frame-corner-radius` wins over the global style.
+        let own_radius = child.child_decor.corner_radius();
+        let corner_radius = if own_radius > 0.0 {
+            own_radius
+        } else {
+            corner_radius
+        } * scale;
         let bg_alpha = child.background_alpha * alpha;
         let Some(scissor) = child_scissor(
             clip_in_root,
@@ -661,7 +721,38 @@ impl WgpuRenderer {
                 });
                 pass.set_scissor_rect(scissor.0, scissor.1, scissor.2, scissor.3);
 
-                if shadow_enabled && shadow_layers > 0 {
+                // A frame's own soft shadow replaces the global stepped one.
+                // It is one SDF quad, and the only chrome drawn outside the
+                // frame's clip, so only its draw widens the scissor.
+                if let Some((radius, opacity)) = child.child_decor.shadow() {
+                    let verts = soft_shadow_quad(
+                        [offset_x, offset_y],
+                        [frame_w, frame_h],
+                        corner_radius,
+                        radius * scale,
+                        opacity,
+                    );
+                    let wide = expanded_scissor(
+                        clip_in_root,
+                        shadow_extent(radius * scale),
+                        self.scale_factor,
+                        surface_width,
+                        surface_height,
+                    );
+                    if let (Some(wide), Some(upload)) = (
+                        wide,
+                        self.arenas
+                            .rounded
+                            .upload(&self.device, &self.queue, &verts),
+                    ) {
+                        pass.set_scissor_rect(wide.0, wide.1, wide.2, wide.3);
+                        pass.set_pipeline(&self.pipelines.rounded_fill);
+                        pass.set_bind_group(0, draw.binding(), &[]);
+                        pass.set_vertex_buffer(0, upload.buffer_slice());
+                        pass.draw(0..verts.len() as u32, 0..1);
+                        pass.set_scissor_rect(scissor.0, scissor.1, scissor.2, scissor.3);
+                    }
+                } else if shadow_enabled && shadow_layers > 0 {
                     let mut shadow_verts: Vec<RectVertex> = Vec::new();
                     let total_w = frame_w;
                     let total_h = frame_h;
