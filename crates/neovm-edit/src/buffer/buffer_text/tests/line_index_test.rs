@@ -115,6 +115,7 @@ fn check_queries(text: &BufferText, rng: &mut Rng) {
                 "count [{from}, {limit}) {line_end:?}"
             );
         }
+        check_single_newline_scans(text, &bytes, from, limit);
         let n = rng.below(40);
         let (end, crossed) =
             text.nth_newline_emacs_byte(emacs_byte_pos(from), emacs_byte_pos(limit), n);
@@ -134,6 +135,66 @@ fn check_queries(text: &BufferText, rng: &mut Rng) {
             );
         }
     }
+}
+
+/// `next_newline_emacs_byte` and `prev_newline_emacs_byte` over
+/// `[from, limit)` against the model bytes.
+fn check_single_newline_scans(text: &BufferText, bytes: &[u8], from: usize, limit: usize) {
+    let next = text
+        .next_newline_emacs_byte(emacs_byte_pos(from), emacs_byte_pos(limit))
+        .map(EmacsBytePos::get);
+    let model_next = bytes[from..limit]
+        .iter()
+        .position(|&b| b == b'\n')
+        .map(|i| from + i);
+    assert_eq!(next, model_next, "next newline [{from}, {limit})");
+    let prev = text
+        .prev_newline_emacs_byte(emacs_byte_pos(limit), emacs_byte_pos(from))
+        .map(EmacsBytePos::get);
+    let model_prev = bytes[from..limit]
+        .iter()
+        .rposition(|&b| b == b'\n')
+        .map(|i| from + i);
+    assert_eq!(prev, model_prev, "previous newline [{from}, {limit})");
+}
+
+/// Long lines: single newline scans run past the in-place probe and are
+/// answered by the index, equal to a plain scan (multibyte text and `\r`s
+/// included, which must never count as line ends here).
+#[test]
+fn single_newline_scans_across_long_lines_match_a_scan() {
+    crate::test_utils::init_test_tracing();
+    with_text_line_index_config(eager_verify(), || {
+        for kind in every_backend() {
+            for seed in 0..8u64 {
+                let mut rng = Rng::new(seed * 17 + u64::from(u8::from(kind.public_kind())));
+                let multibyte = seed % 2 == 0;
+                let mut bytes = Vec::new();
+                for _ in 0..rng.below(6) + 1 {
+                    let run = rng.below(400);
+                    for _ in 0..run {
+                        match rng.below(10) {
+                            0 => bytes.push(b'\r'),
+                            1 if multibyte => bytes.extend_from_slice("é".as_bytes()),
+                            1 => bytes.push(0xE9),
+                            _ => bytes.push(b'a'),
+                        }
+                    }
+                    if rng.below(3) != 0 {
+                        bytes.push(b'\n');
+                    }
+                }
+                let text = text_with_bytes(kind, &bytes, multibyte);
+                let marks = boundaries(&bytes, multibyte);
+                for _ in 0..60 {
+                    let a = marks[rng.below(marks.len())];
+                    let b = marks[rng.below(marks.len())];
+                    check_single_newline_scans(&text, &bytes, a.min(b), a.max(b));
+                }
+                assert!(text.has_line_index_for_test(), "{kind:?}: index used");
+            }
+        }
+    });
 }
 
 /// Random edits through all four measured mutators on every backend.

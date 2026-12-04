@@ -72,6 +72,12 @@ impl LineIndexBuild {
     }
 }
 
+/// How far a single newline scan reads in place before it asks the index:
+/// one index chunk, so a hit within the chunk never pays a descent.
+pub(super) fn scan_probe_bytes() -> usize {
+    text_line_index_config().chunk_bytes
+}
+
 /// An edit of more bytes than this, and than a quarter of the text, drops
 /// the index instead of updating it (an `erase-buffer`, a restore).
 const DROP_EDIT_BYTES: usize = 256 * 1024;
@@ -385,6 +391,78 @@ impl BufferText {
                 report_mismatch(
                     "forward lines",
                     &format!("[{from:?}, {limit:?}) n={n}: index {found:?}, scan {scanned:?}"),
+                );
+            }
+        }
+        Some(found)
+    }
+
+    /// The first `\n` in `[from, limit)` from the index (`Some(None)`: there
+    /// is none), or `None` when the index does not serve it and the caller
+    /// scans. The caller has already scanned a probe before FROM in place,
+    /// so this runs only for a long line. Builds under the same policy as a
+    /// count over the range.
+    pub(super) fn line_index_next_newline(
+        &self,
+        from: EmacsBytePos,
+        limit: EmacsBytePos,
+    ) -> Option<Option<EmacsBytePos>> {
+        let config = text_line_index_config();
+        if !config.enabled() {
+            return None;
+        }
+        let found = {
+            let storage = self.storage.borrow();
+            let build = LineIndexBuild::IfLarge.for_count(limit.get() - from.get(), config);
+            let index = storage.line_index(config, build)?;
+            let text = &*storage.backend;
+            let before = index.line_ends_before(text, from.get(), LineEnd::Newline);
+            index
+                .newline_position(text, before + 1)
+                .filter(|&at| at < limit.get())
+                .map(EmacsBytePos::new)
+        };
+        if config.verifies() {
+            let scanned = self.scan_next_newline_emacs_byte(from, limit);
+            if scanned != found {
+                report_mismatch(
+                    "next newline",
+                    &format!("[{from:?}, {limit:?}): index {found:?}, scan {scanned:?}"),
+                );
+            }
+        }
+        Some(found)
+    }
+
+    /// The last `\n` in `[floor, from)` from the index (`Some(None)`: there
+    /// is none), or `None` to scan; the backward twin of
+    /// [`Self::line_index_next_newline`].
+    pub(super) fn line_index_prev_newline(
+        &self,
+        from: EmacsBytePos,
+        floor: EmacsBytePos,
+    ) -> Option<Option<EmacsBytePos>> {
+        let config = text_line_index_config();
+        if !config.enabled() {
+            return None;
+        }
+        let found = {
+            let storage = self.storage.borrow();
+            let build = LineIndexBuild::IfLarge.for_count(from.get() - floor.get(), config);
+            let index = storage.line_index(config, build)?;
+            let text = &*storage.backend;
+            let before = index.line_ends_before(text, from.get(), LineEnd::Newline);
+            index
+                .newline_position(text, before)
+                .filter(|&at| at >= floor.get())
+                .map(EmacsBytePos::new)
+        };
+        if config.verifies() {
+            let scanned = self.scan_prev_newline_emacs_byte(from, floor);
+            if scanned != found {
+                report_mismatch(
+                    "previous newline",
+                    &format!("[{floor:?}, {from:?}): index {found:?}, scan {scanned:?}"),
                 );
             }
         }
