@@ -1250,6 +1250,51 @@ pub enum ContentTransitionHint {
 ///
 /// With matrix-based rendering, this buffer is cleared and rebuilt from scratch
 /// each frame by the C-side matrix walker. No incremental state management needed.
+/// Per-frame child-frame styling from the `child-frame-corner-radius`,
+/// `child-frame-shadow` and `child-frame-shadow-opacity` frame parameters.
+///
+/// Every field is a finite, non-negative value: the default (all zero)
+/// draws exactly what an unstyled child frame drew.
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ChildFrameDecor {
+    corner_radius: f32,
+    shadow_radius: f32,
+    shadow_opacity: f32,
+}
+
+impl ChildFrameDecor {
+    /// Opacity a shadow gets when only its radius is given.
+    pub const DEFAULT_SHADOW_OPACITY: f32 = 0.35;
+
+    /// Normalize raw parameter values: negative or non-finite values are
+    /// zero, the opacity is clamped to `0.0..=1.0`, and a shadow without
+    /// both a radius and an opacity is no shadow.
+    pub fn new(corner_radius: f32, shadow_radius: f32, shadow_opacity: f32) -> Self {
+        let nonnegative = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+        let shadow_radius = nonnegative(shadow_radius);
+        let shadow_opacity = nonnegative(shadow_opacity).min(1.0);
+        let (shadow_radius, shadow_opacity) = if shadow_radius > 0.0 && shadow_opacity > 0.0 {
+            (shadow_radius, shadow_opacity)
+        } else {
+            (0.0, 0.0)
+        };
+        Self {
+            corner_radius: nonnegative(corner_radius),
+            shadow_radius,
+            shadow_opacity,
+        }
+    }
+
+    pub fn corner_radius(&self) -> f32 {
+        self.corner_radius
+    }
+
+    /// The soft shadow's blur radius and peak opacity, when one is drawn.
+    pub fn shadow(&self) -> Option<(f32, f32)> {
+        (self.shadow_radius > 0.0).then_some((self.shadow_radius, self.shadow_opacity))
+    }
+}
+
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct FrameGlyphBuffer {
     pub scroll_input_policy: crate::ScrollInputPolicy,
@@ -1294,6 +1339,8 @@ pub struct FrameGlyphBuffer {
     pub outer_border_width: f32,
     /// Child frame outer border color
     pub outer_border_color: Color,
+    /// Child frame corner radius and soft shadow
+    pub child_decor: ChildFrameDecor,
     /// Background opacity (1.0 = opaque, 0.0 = transparent)
     pub background_alpha: f32,
     /// GNU whole-frame active/inactive opacity; negative means leave unchanged.
@@ -1682,6 +1729,7 @@ impl FrameGlyphBuffer {
             border_color: Color::BLACK,
             outer_border_width: 0.0,
             outer_border_color: Color::BLACK,
+            child_decor: ChildFrameDecor::default(),
             background_alpha: 1.0,
             frame_alpha: [-1.0; 2],
             no_accept_focus: false,

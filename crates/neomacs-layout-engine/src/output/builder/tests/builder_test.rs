@@ -280,6 +280,7 @@ fn builder_preserves_negative_child_frame_origin_for_parent_clipping() {
         Color::BLACK,
         0.0,
         Color::BLACK,
+        Default::default(),
         0.5,
         [0.8, 0.4],
         true,

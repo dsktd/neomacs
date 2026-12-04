@@ -2193,6 +2193,8 @@ pub struct FrameDisplayState {
     pub outer_border_width: f32,
     #[serde(default)]
     pub outer_border_color: Color,
+    #[serde(default)]
+    pub child_decor: crate::frame_glyphs::ChildFrameDecor,
     pub background_alpha: f32,
     /// GNU whole-frame active/inactive opacity; negative means leave unchanged.
     #[serde(default = "default_frame_alpha")]
@@ -2744,6 +2746,7 @@ impl FrameDisplayState {
                 b: 0.0,
                 a: 1.0,
             },
+            child_decor: Default::default(),
             background_alpha: 1.0,
             frame_alpha: [-1.0; 2],
             no_accept_focus: false,
@@ -2819,6 +2822,7 @@ impl FrameDisplayState {
         state.border_color = buf.border_color;
         state.outer_border_width = buf.outer_border_width;
         state.outer_border_color = buf.outer_border_color;
+        state.child_decor = buf.child_decor;
         state.background_alpha = buf.background_alpha;
         state.frame_alpha = buf.frame_alpha;
         state.no_accept_focus = buf.no_accept_focus;
@@ -3017,6 +3021,7 @@ impl FrameDisplayState {
         buf.border_color = self.border_color;
         buf.outer_border_width = self.outer_border_width;
         buf.outer_border_color = self.outer_border_color;
+        buf.child_decor = self.child_decor;
         buf.background_alpha = self.background_alpha;
         buf.frame_alpha = self.frame_alpha;
         buf.no_accept_focus = self.no_accept_focus;

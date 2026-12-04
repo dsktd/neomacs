@@ -17,6 +17,7 @@ use crate::window_output::TextWindowOutputTarget;
 use neomacs_display_protocol::frame_chrome::{
     ChromeBandRequest, ChromeLayoutError, FrameChrome, FrameSize, PresentationId,
 };
+use neomacs_display_protocol::frame_glyphs::ChildFrameDecor;
 use neomacs_display_protocol::frame_glyphs::{
     BufferTransitionTarget, BufferViewportRegion, ContentTransitionHint, GlyphRowRole,
     LineNumberFieldWidth, PresentedCellOrigin as ProtocolCellOrigin,
@@ -65,6 +66,28 @@ pub(crate) struct WindowFrameGeometryRequest<'a> {
     divider_corner: DividerCornerPolicy,
 }
 
+/// Read a child frame's styling from its frame parameters, through `param`:
+///
+/// - `child-frame-corner-radius`: corner radius in pixels.
+/// - `child-frame-shadow`: soft drop-shadow blur radius in pixels.
+/// - `child-frame-shadow-opacity`: the shadow's peak opacity, 0.0 to 1.0
+///   (default [`ChildFrameDecor::DEFAULT_SHADOW_OPACITY`]).
+///
+/// Any non-number value is unset. These are Neomacs-only parameters: GNU
+/// Emacs stores and ignores unknown frame parameters, so a config setting
+/// them stays portable.
+pub(crate) fn child_frame_decor(
+    param: impl Fn(&str) -> Option<neovm_core::emacs_core::Value>,
+) -> ChildFrameDecor {
+    let number = |key| param(key).and_then(|value| value.as_number_f64());
+    ChildFrameDecor::new(
+        number("child-frame-corner-radius").unwrap_or(0.0) as f32,
+        number("child-frame-shadow").unwrap_or(0.0) as f32,
+        number("child-frame-shadow-opacity")
+            .map_or(ChildFrameDecor::DEFAULT_SHADOW_OPACITY, |v| v as f32),
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FrameOutputIdentity {
     pub(crate) frame_id: u64,
@@ -77,6 +100,7 @@ pub(crate) struct FrameOutputIdentity {
     pub(crate) border_color: Color,
     pub(crate) outer_border_width: f32,
     pub(crate) outer_border_color: Color,
+    pub(crate) child_decor: ChildFrameDecor,
     pub(crate) background_alpha: f32,
     pub(crate) frame_alpha: [f32; 2],
     pub(crate) no_accept_focus: bool,
@@ -354,6 +378,7 @@ impl<'a> FrameOutputTarget<'a> {
             identity.border_color,
             identity.outer_border_width,
             identity.outer_border_color,
+            identity.child_decor,
             identity.background_alpha,
             identity.frame_alpha,
             identity.no_accept_focus,

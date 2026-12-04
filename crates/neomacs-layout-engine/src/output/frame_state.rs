@@ -61,6 +61,7 @@ pub(crate) struct OutputFrameBuildState {
     border_color: Color,
     outer_border_width: f32,
     outer_border_color: Color,
+    child_decor: neomacs_display_protocol::frame_glyphs::ChildFrameDecor,
     background_alpha: f32,
     frame_alpha: [f32; 2],
     no_accept_focus: bool,
@@ -108,6 +109,7 @@ impl OutputFrameBuildState {
                 b: 0.0,
                 a: 1.0,
             },
+            child_decor: Default::default(),
             background_alpha: 1.0,
             frame_alpha: [-1.0; 2],
             no_accept_focus: false,
@@ -216,6 +218,7 @@ impl OutputFrameBuildState {
             b: 0.0,
             a: 1.0,
         };
+        self.child_decor = Default::default();
         self.background_alpha = 1.0;
         self.frame_alpha = [-1.0; 2];
         self.no_accept_focus = false;
@@ -348,6 +351,7 @@ impl OutputFrameBuildState {
                 self.border_color = identity.border_color;
                 self.outer_border_width = identity.outer_border_width;
                 self.outer_border_color = identity.outer_border_color;
+                self.child_decor = identity.child_decor;
                 self.background_alpha = identity.background_alpha;
                 self.frame_alpha = identity.frame_alpha;
                 self.no_accept_focus = identity.no_accept_focus;
@@ -426,6 +430,7 @@ impl OutputFrameBuildState {
         state.border_color = self.border_color;
         state.outer_border_width = self.outer_border_width;
         state.outer_border_color = self.outer_border_color;
+        state.child_decor = self.child_decor;
         state.background_alpha = self.background_alpha;
         state.frame_alpha = self.frame_alpha;
         state.no_accept_focus = self.no_accept_focus;

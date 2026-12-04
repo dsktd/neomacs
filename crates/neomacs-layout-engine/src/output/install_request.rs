@@ -129,6 +129,7 @@ pub(crate) struct OutputFrameIdentityInstallRequest {
     pub(crate) border_color: Color,
     pub(crate) outer_border_width: f32,
     pub(crate) outer_border_color: Color,
+    pub(crate) child_decor: neomacs_display_protocol::frame_glyphs::ChildFrameDecor,
     pub(crate) background_alpha: f32,
     pub(crate) frame_alpha: [f32; 2],
     pub(crate) no_accept_focus: bool,

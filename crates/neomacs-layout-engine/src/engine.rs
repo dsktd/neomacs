@@ -3140,6 +3140,11 @@ impl LayoutEngine {
                         .and_then(neovm_core::face::Color::parse)
                         .map(|color| Color::from_pixel(color.to_pixel()))
                         .unwrap_or(Color::BLACK),
+                    child_decor: if parent_id == 0 {
+                        Default::default()
+                    } else {
+                        crate::display_frame_output::child_frame_decor(|key| frame.parameter(key))
+                    },
                     background_alpha: frame.background_alpha,
                     frame_alpha: {
                         let mut alpha = frame.frame_alpha;

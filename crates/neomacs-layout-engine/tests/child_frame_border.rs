@@ -1,3 +1,4 @@
+use neomacs_display_protocol::frame_glyphs::ChildFrameDecor;
 use neomacs_display_protocol::types::Color;
 use neomacs_layout_engine::engine::{FrameLayoutAttempt, LayoutEngine};
 use neovm_core::emacs_core::{Context, Value};
@@ -89,4 +90,75 @@ fn tty_frame_outer_border_width_is_zero_without_erasing_parameter() {
         frame.known_parameter(FrameParam::BorderWidth),
         Some(Value::fixnum(7))
     );
+}
+
+/// Lay out a child frame whose PARAMS are (name, Lisp value source) pairs.
+fn child_frame_state(
+    params: &[(&'static str, &str)],
+) -> neomacs_display_protocol::SealedFramePresentation {
+    let mut evaluator = neovm_core::emacs_core::eval_hook_installers::new_context();
+    let params: Vec<_> = params
+        .iter()
+        .map(|(key, source)| (*key, evaluator.eval_str(source).expect("parameter value")))
+        .collect();
+    let buffer_id = evaluator
+        .buffer_manager()
+        .current_buffer()
+        .expect("current buffer")
+        .id();
+    let parent_id = evaluator
+        .frame_manager_mut()
+        .create_frame("parent", 800, 600, buffer_id);
+    let child_id = evaluator
+        .frame_manager_mut()
+        .create_frame("child", 200, 100, buffer_id);
+    {
+        let child = evaluator
+            .frame_manager_mut()
+            .get_mut(child_id)
+            .expect("child frame");
+        child.set_window_system(Some(Value::symbol("neo")));
+        child.parent_frame = Value::make_frame(parent_id.0);
+        for (key, value) in params {
+            child.set_parameter(Value::symbol(key), value);
+        }
+    }
+    let mut engine = LayoutEngine::new_without_font_metrics();
+    match engine.redisplay_frame_attempt(&mut evaluator, child_id) {
+        FrameLayoutAttempt::Prepared(state) => state,
+        FrameLayoutAttempt::Aborted => panic!("child-frame fixture layout aborted"),
+    }
+}
+
+#[test]
+fn child_frame_corner_radius_and_shadow_parameters_reach_the_frame_state() {
+    let state = child_frame_state(&[
+        ("child-frame-corner-radius", "10"),
+        ("child-frame-shadow", "16.0"),
+        ("child-frame-shadow-opacity", "0.5"),
+    ]);
+    assert_eq!(state.child_decor.corner_radius(), 10.0);
+    assert_eq!(state.child_decor.shadow(), Some((16.0, 0.5)));
+
+    // A shadow radius alone takes the default opacity.
+    let state = child_frame_state(&[("child-frame-shadow", "8")]);
+    assert_eq!(
+        state.child_decor.shadow(),
+        Some((8.0, ChildFrameDecor::DEFAULT_SHADOW_OPACITY))
+    );
+    assert_eq!(state.child_decor.corner_radius(), 0.0);
+}
+
+#[test]
+fn unset_or_invalid_child_frame_decor_draws_nothing_extra() {
+    assert_eq!(
+        child_frame_state(&[]).child_decor,
+        ChildFrameDecor::default()
+    );
+    let state = child_frame_state(&[
+        ("child-frame-corner-radius", "-4"),
+        ("child-frame-shadow", "t"),
+        ("child-frame-shadow-opacity", "0.9"),
+    ]);
+    assert_eq!(state.child_decor, ChildFrameDecor::default());
 }
