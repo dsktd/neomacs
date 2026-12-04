@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 
-use neomacs_display_protocol::frame_time::{EventTime, FrameSample, observe_platform_now};
+use neomacs_display_protocol::frame_time::{EventTime, FrameSample};
 
 use bytemuck::Zeroable;
 
@@ -60,6 +60,7 @@ impl FramePost {
         language: SurfaceShaderLanguage,
         composed_source: &str,
         uniforms: &[SurfaceUniformInit],
+        epoch: EventTime,
     ) -> Result<Self, String> {
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Frame Post Uniforms"),
@@ -130,9 +131,9 @@ impl FramePost {
             sampler,
             uniform_slots,
             custom,
-            // Adapter read: the epoch is minted at install time, outside any
-            // frame. Every later read of it goes through the frame sample.
-            start: observe_platform_now(),
+            // Minted by the host on the Lisp thread, with the wall-clock time
+            // it corresponds to handed back to Lisp, so both share one origin.
+            start: epoch,
             last: None,
             frame_index: 0,
         })

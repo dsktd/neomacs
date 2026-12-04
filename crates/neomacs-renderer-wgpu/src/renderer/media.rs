@@ -564,6 +564,7 @@ impl WgpuRenderer {
         language: crate::shader_surface::SurfaceShaderLanguage,
         composed_source: &str,
         uniforms: &[crate::shader_surface::SurfaceUniformInit],
+        epoch: neomacs_display_protocol::frame_time::EventTime,
     ) -> Result<(), String> {
         let post = crate::frame_post::FramePost::new(
             &self.device,
@@ -571,6 +572,7 @@ impl WgpuRenderer {
             language,
             composed_source,
             uniforms,
+            epoch,
         )?;
         self.frame_post = Some(post);
         tracing::info!("frame post shader installed");
