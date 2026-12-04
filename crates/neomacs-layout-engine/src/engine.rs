@@ -5005,6 +5005,11 @@ impl LayoutEngine {
                             .map(|color| Color::from_pixel(color.to_pixel()))
                             .unwrap_or(Color::BLACK)
                     },
+                    child_decor: if parent_id == 0 {
+                        Default::default()
+                    } else {
+                        crate::display_frame_output::child_frame_decor(|key| frame.parameter(key))
+                    },
                     background_alpha: frame.background_alpha,
                     backdrop_blur: frame.backdrop_blur,
                     frame_alpha: {

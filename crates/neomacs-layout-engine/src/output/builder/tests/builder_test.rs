@@ -283,6 +283,7 @@ fn builder_preserves_negative_child_frame_origin_for_parent_clipping() {
         Color::BLACK,
         0.0,
         Color::BLACK,
+        Default::default(),
         0.5,
         neomacs_display_protocol::FrameBackdropBlurOverride::Enabled {
             radius: Some(neomacs_display_protocol::NonZeroBlurRadius::try_new(12.0).unwrap()),
