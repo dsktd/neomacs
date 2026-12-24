@@ -1348,3 +1348,64 @@ fn retracting_blink_does_not_cancel_cursor_motion_cadence() {
     assert!(next.reasons.contains(DemandReason::CursorMotion));
     assert!(!next.reasons.contains(DemandReason::CursorAnimation));
 }
+
+#[test]
+fn capped_frame_shader_paces_itself_without_slowing_other_demands() {
+    let rate = |hz| std::num::NonZeroU16::new(hz).unwrap();
+    let shader_rate = crate::render_thread::RenderApp::frame_shader_rate;
+    assert_eq!(shader_rate(None, rate(120)), rate(120));
+    assert_eq!(shader_rate(Some(rate(30)), rate(120)), rate(30));
+    assert_eq!(shader_rate(Some(rate(240)), rate(120)), rate(120));
+
+    let mut c = FrameCoordinator::new();
+    let now = t0();
+    let shader = FrameDemand {
+        invalidation: Invalidation::CompositeOnly {
+            layers: LayerMask::FRAME_POST,
+        },
+        cadence: Cadence::MaxRate(shader_rate(Some(rate(10)), rate(100))),
+        reason: DemandReason::FrameShader,
+    };
+    c.submit_demand(win(1), shader, now);
+    c.begin_frame(win(1), tick_at(now));
+    // The next shader frame waits for its own 100 ms period ...
+    assert_eq!(
+        c.submit_demand(win(1), shader, now.plus(ms(10))),
+        PacingAction::WakeAt(now.plus(ms(100)))
+    );
+    // ... while an edit and a cursor animation are granted at once.
+    let edit = FrameDemand {
+        invalidation: Invalidation::RebuildScene,
+        cadence: Cadence::NextPresentation,
+        reason: DemandReason::Redisplay,
+    };
+    assert_eq!(
+        c.submit_demand(win(1), edit, now.plus(ms(10))),
+        PacingAction::RequestRedraw
+    );
+    let plan = c.begin_frame(win(1), tick_at(now.plus(ms(10))));
+    assert!(plan.reasons.contains(DemandReason::Redisplay));
+    assert!(!plan.reasons.contains(DemandReason::FrameShader));
+    let cursor = FrameDemand {
+        invalidation: Invalidation::CompositeOnly {
+            layers: LayerMask::CURSOR_EFFECTS,
+        },
+        cadence: Cadence::MaxRate(rate(100)),
+        reason: DemandReason::CursorMotion,
+    };
+    assert_eq!(
+        c.submit_demand(win(1), cursor, now.plus(ms(20))),
+        PacingAction::RequestRedraw
+    );
+    c.begin_frame(win(1), tick_at(now.plus(ms(20))));
+
+    // Lifting the cap takes effect on the next reconcile, not a period later.
+    let uncapped = FrameDemand {
+        cadence: Cadence::MaxRate(shader_rate(None, rate(100))),
+        ..shader
+    };
+    assert_eq!(
+        c.submit_demand(win(1), uncapped, now.plus(ms(30))),
+        PacingAction::RequestRedraw
+    );
+}

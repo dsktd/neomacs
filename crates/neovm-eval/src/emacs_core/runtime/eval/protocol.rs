@@ -1423,6 +1423,12 @@ pub trait DisplayHost {
     fn set_frame_shader_uniform(&self, _name: &str, _value: [f32; 4]) -> Result<(), String> {
         Err("frame shaders are unsupported by this display host".to_owned())
     }
+    /// Cap the installed full-frame post shader's animation rate; `None`
+    /// animates it at the display's rate. Errors when no frame shader is
+    /// installed.
+    fn set_frame_shader_fps(&self, _fps: Option<std::num::NonZeroU16>) -> Result<(), String> {
+        Err("frame shaders are unsupported by this display host".to_owned())
+    }
     fn destroy_shader_surface(&self, _id: u32) -> Result<(), String> {
         Ok(())
     }

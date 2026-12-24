@@ -555,6 +555,16 @@ impl RenderApp {
                     );
                 }
             },
+            AssetCommand::FrameShaderSetFps { request, fps } => {
+                // A suppressed or rejected shader has no clock to cap; the
+                // next installation starts uncapped and the host re-sends.
+                if self.comms.capabilities.frame_shader_execution(request)
+                    == crate::thread_comm::FrameShaderExecution::Installed
+                    && let Some(ref mut renderer) = self.renderer
+                {
+                    renderer.set_frame_post_fps(fps);
+                }
+            }
             AssetCommand::FrameShaderSetUniform {
                 request,
                 name,

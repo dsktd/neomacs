@@ -1661,6 +1661,8 @@ struct RequestedFrameShader {
     /// seconds, read back to Lisp so it can stamp times on the shader's clock.
     epoch: neomacs_display_protocol::frame_time::EventTime,
     epoch_unix: f64,
+    /// The animation rate cap set since installation.
+    fps: Option<std::num::NonZeroU16>,
 }
 
 impl RequestedFrameShader {
@@ -2139,6 +2141,42 @@ fn render_fullscreen_mode(fullscreen: FrameFullscreen) -> WindowFullscreenMode {
         FrameFullscreen::Fullwidth => WindowFullscreenMode::Fullwidth,
         FrameFullscreen::Fullheight => WindowFullscreenMode::Fullheight,
         FrameFullscreen::Maximized => WindowFullscreenMode::Maximized,
+    }
+}
+
+impl PrimaryWindowDisplayHost {
+    /// The request a live update of the installed frame shader addresses, or
+    /// why there is none to update.
+    fn live_frame_shader_request(&self) -> Result<FrameShaderRequestId, String> {
+        let request = {
+            let requested = match self.requested_frame_shader.lock() {
+                Ok(requested) => requested,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            requested
+                .as_ref()
+                .map(|requested| requested.request)
+                .ok_or_else(|| "no frame shader installed".to_owned())?
+        };
+        match self.render_capabilities.frame_shader_execution(request) {
+            FrameShaderExecution::Rejected | FrameShaderExecution::Absent => {
+                return Err("no frame shader installed".to_owned());
+            }
+            FrameShaderExecution::SuppressedByQualityPolicy => {
+                return Err(
+                    "frame shaders are disabled by the active render-quality policy".to_owned(),
+                );
+            }
+            FrameShaderExecution::Pending | FrameShaderExecution::Installed => {}
+        }
+        if self.render_capabilities.frame_shader_availability()
+            == FrameShaderAvailability::SuppressedByQualityPolicy
+        {
+            return Err(
+                "frame shaders are disabled by the active render-quality policy".to_owned(),
+            );
+        }
+        Ok(request)
     }
 }
 
@@ -4350,6 +4388,7 @@ impl DisplayHost for PrimaryWindowDisplayHost {
             uniforms,
             epoch,
             epoch_unix,
+            fps: None,
         });
         let composed = requested
             .as_ref()
@@ -4376,35 +4415,24 @@ impl DisplayHost for PrimaryWindowDisplayHost {
         requested.as_ref().map(|requested| requested.epoch_unix)
     }
 
-    fn set_frame_shader_uniform(&self, name: &str, value: [f32; 4]) -> Result<(), String> {
-        let request = {
-            let requested = match self.requested_frame_shader.lock() {
-                Ok(requested) => requested,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            requested
-                .as_ref()
-                .map(|requested| requested.request)
-                .ok_or_else(|| "no frame shader installed".to_owned())?
+    fn set_frame_shader_fps(&self, fps: Option<std::num::NonZeroU16>) -> Result<(), String> {
+        let request = self.live_frame_shader_request()?;
+        self.send_render_command(
+            RenderCommand::Asset(AssetCommand::FrameShaderSetFps { request, fps }),
+            "failed to queue frame shader rate cap",
+        )?;
+        let mut requested = match self.requested_frame_shader.lock() {
+            Ok(requested) => requested,
+            Err(poisoned) => poisoned.into_inner(),
         };
-        match self.render_capabilities.frame_shader_execution(request) {
-            FrameShaderExecution::Rejected | FrameShaderExecution::Absent => {
-                return Err("no frame shader installed".to_owned());
-            }
-            FrameShaderExecution::SuppressedByQualityPolicy => {
-                return Err(
-                    "frame shaders are disabled by the active render-quality policy".to_owned(),
-                );
-            }
-            FrameShaderExecution::Pending | FrameShaderExecution::Installed => {}
+        if let Some(requested) = requested.as_mut() {
+            requested.fps = fps;
         }
-        if self.render_capabilities.frame_shader_availability()
-            == FrameShaderAvailability::SuppressedByQualityPolicy
-        {
-            return Err(
-                "frame shaders are disabled by the active render-quality policy".to_owned(),
-            );
-        }
+        Ok(())
+    }
+
+    fn set_frame_shader_uniform(&self, name: &str, value: [f32; 4]) -> Result<(), String> {
+        let request = self.live_frame_shader_request()?;
         self.send_render_command(
             RenderCommand::Asset(AssetCommand::FrameShaderSetUniform {
                 request,
@@ -4480,6 +4508,21 @@ impl DisplayHost for PrimaryWindowDisplayHost {
                     composed,
                 }),
                 "failed to re-send frame shader after display reset",
+            )
+        {
+            tracing::warn!(%error, "display reset");
+        }
+        if let Some(RequestedFrameShader {
+            request,
+            fps: Some(fps),
+            ..
+        }) = requested_frame_shader
+            && let Err(error) = self.send_render_command(
+                RenderCommand::Asset(AssetCommand::FrameShaderSetFps {
+                    request,
+                    fps: Some(fps),
+                }),
+                "failed to re-send frame shader rate cap after display reset",
             )
         {
             tracing::warn!(%error, "display reset");

@@ -896,6 +896,12 @@ pub enum AssetCommand {
         name: String,
         value: [f32; 4],
     },
+    /// Cap the installed full-frame post shader's animation rate (`None`:
+    /// the display's rate)
+    FrameShaderSetFps {
+        request: FrameShaderRequestId,
+        fps: Option<std::num::NonZeroU16>,
+    },
     /// Open, control, or close a stable video session.
     Video(VideoSessionCommand),
 }

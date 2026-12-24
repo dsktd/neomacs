@@ -43,6 +43,8 @@ pub struct FramePost {
     /// Previous frame's presentation time, for `iTimeDelta`.
     last: Option<EventTime>,
     frame_index: u32,
+    /// Animation rate cap in frames per second; `None` is the display's rate.
+    pub(crate) fps_cap: Option<std::num::NonZeroU16>,
 }
 
 impl FramePost {
@@ -136,6 +138,7 @@ impl FramePost {
             start: epoch,
             last: None,
             frame_index: 0,
+            fps_cap: None,
         })
     }
 

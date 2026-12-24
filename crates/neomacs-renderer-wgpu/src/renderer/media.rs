@@ -590,6 +590,19 @@ impl WgpuRenderer {
         }
     }
 
+    /// Cap the installed frame post shader's animation rate (`None`: the
+    /// display's rate). A newly installed shader is uncapped.
+    pub fn set_frame_post_fps(&mut self, fps: Option<std::num::NonZeroU16>) {
+        if let Some(post) = self.frame_post.as_mut() {
+            post.fps_cap = fps;
+        }
+    }
+
+    /// The installed frame post shader's animation rate cap.
+    pub fn frame_post_fps_cap(&self) -> Option<std::num::NonZeroU16> {
+        self.frame_post.as_ref().and_then(|post| post.fps_cap)
+    }
+
     /// Remove the full-frame post shader.
     pub fn clear_frame_post(&mut self) {
         if self.frame_post.take().is_some() {

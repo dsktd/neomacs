@@ -165,6 +165,7 @@ never-defined function (silently blank surface); without it, a missing
 (neomacs-frame-shader shadertoy-source 'glsl)               ; Shadertoy GLSL
 (neomacs-frame-shader src 'glsl '((curvature . 0.10)))      ; custom uniforms
 (neomacs-frame-shader-set-uniform 'curvature 0.25)          ; live; no recompile
+(neomacs-frame-shader-set-uniform :fps 30)                  ; cap; nil uncaps
 (neomacs-frame-shader nil)                                  ; remove
 ```
 
@@ -186,6 +187,14 @@ frame texture is top-left origin while fragCoord is y-up — the pixel under
 fragCoord is `vec2(fragCoord.x, iResolution.y - fragCoord.y) /
 iResolution.xy`; overlays/transitions/cursor draw over the shaded frame
 unprocessed.
+
+`(neomacs-frame-shader-set-uniform :fps N)` caps how often an installed
+shader animates, to at most N composites per second (and never above the
+display's rate); `:fps nil` removes the cap. It recompiles nothing and does
+not reset `iTime`. A newly installed shader is uncapped, so set the cap after
+`neomacs-frame-shader`. Only the shader's own animation demand is slowed:
+typing, scrolling, cursor motion and other effects present at their usual
+rate, each of those frames passing through the shader too.
 
 The active render-quality policy can suppress frame shaders on a software
 adapter. A new installation or live-uniform update is then rejected and

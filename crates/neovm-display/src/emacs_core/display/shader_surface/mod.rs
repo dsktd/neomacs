@@ -447,8 +447,20 @@ fn set_frame_shader(eval: &mut Context, args: &[Value]) -> EvalResult {
 /// was declared in `neomacs-frame-shader's UNIFORMS alist; VALUE is a number
 /// or a vector of 1..=4 numbers. Cheap: writes a uniform slot, no shader
 /// recompile. Signals an error when no frame shader is installed.
+///
+/// NAME `:fps` is not a uniform: VALUE caps the shader's animation rate in
+/// frames per second, a positive integer, or nil for the display's rate (the
+/// state of every newly installed shader).
 fn set_frame_shader_uniform(eval: &mut Context, args: &[Value]) -> EvalResult {
-    let entry = parse_uniform_entry(Value::cons(args[0], args[1]))?;
+    enum Update {
+        Uniform(ShaderSurfaceUniformInit),
+        Fps(Option<std::num::NonZeroU16>),
+    }
+    let update = if args[0].is_symbol_named(":fps", eval.symbol_mode()) {
+        Update::Fps(parse_frame_shader_fps(args[1])?)
+    } else {
+        Update::Uniform(parse_uniform_entry(Value::cons(args[0], args[1]))?)
+    };
     let host = match eval.host_route_tier() {
         neovm_eval::emacs_core::eval::HostRouteTier::LocalMain => {
             eval.local_display_host_ref().expect("LocalMain has host")
@@ -461,7 +473,30 @@ fn set_frame_shader_uniform(eval: &mut Context, args: &[Value]) -> EvalResult {
             ));
         }
     };
-    host.set_frame_shader_uniform(&entry.name, entry.value)
-        .map_err(|err| surface_error(format!("neomacs-frame-shader-set-uniform: {err}")))?;
+    match update {
+        Update::Uniform(entry) => host.set_frame_shader_uniform(&entry.name, entry.value),
+        Update::Fps(fps) => host.set_frame_shader_fps(fps),
+    }
+    .map_err(|err| surface_error(format!("neomacs-frame-shader-set-uniform: {err}")))?;
     Ok(Value::NIL)
+}
+
+/// The `:fps` cap: nil is uncapped; rates past `u16::MAX` saturate, far above
+/// any display.
+fn parse_frame_shader_fps(
+    value: Value,
+) -> Result<Option<std::num::NonZeroU16>, neovm_value::error::Flow> {
+    if value.is_nil() {
+        return Ok(None);
+    }
+    value
+        .as_fixnum()
+        .filter(|&fps| fps > 0)
+        .and_then(|fps| std::num::NonZeroU16::new(u16::try_from(fps).unwrap_or(u16::MAX)))
+        .map(Some)
+        .ok_or_else(|| {
+            surface_error(
+                "neomacs-frame-shader-set-uniform: :fps must be a positive integer or nil",
+            )
+        })
 }
