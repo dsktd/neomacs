@@ -171,12 +171,16 @@ mod issue_1141_min_width_test;
 #[path = "issue_828_mode_line_pixel_test.rs"]
 mod issue_828_mode_line_pixel_test;
 
+#[path = "below_last_line_press_test.rs"]
+mod below_last_line_press_test;
 #[path = "display_line_numbers_scroll_perf_test.rs"]
 mod display_line_numbers_scroll_perf_test;
 #[path = "fontset_context_test.rs"]
 mod fontset_context_test;
 #[path = "ghostel_perf_bench_test.rs"]
 mod ghostel_perf_bench_test;
+#[path = "invisible_hit_agreement_test.rs"]
+mod invisible_hit_agreement_test;
 #[path = "../../tests/engine_layout_validity_test.rs"]
 mod layout_validity;
 #[path = "lazy_text_hit_test.rs"]
@@ -214,6 +218,8 @@ mod scroll_surface_test;
 mod shifted_position_below_viewport_test;
 #[path = "single_pass_whole_run_engine_test.rs"]
 mod single_pass_whole_run_engine_test;
+#[path = "tab_line_hit_test.rs"]
+mod tab_line_hit_test;
 #[path = "text_extent_and_prepared_fonts_test.rs"]
 mod text_extent_and_prepared_fonts_test;
 #[path = "text_snapshot_cow_test.rs"]

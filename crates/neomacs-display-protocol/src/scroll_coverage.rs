@@ -750,7 +750,8 @@ impl ScrollSurface {
         let hit = self.coverage.hit_index.resolve(PresentedHitQuery::new(
             PresentationFramePoint::from_witnessed(self.coverage.hit_index.presentation(), mapped),
         ))?;
-        let offset = self.clamp_offset(offset) + self.coverage.origin;
+        let scrolled = self.clamp_offset(offset);
+        let offset = scrolled + self.coverage.origin;
         let first = self
             .coverage
             .content
@@ -764,7 +765,7 @@ impl ScrollSurface {
             })
             .unwrap_or(0);
         let row_delta = self.coverage.anchor_row as i64 - first as i64;
-        Ok(hit.map(|hit| hit.project_scrolled_body(viewport, offset, row_delta)))
+        Ok(hit.map(|hit| hit.project_scrolled_body(viewport, offset, scrolled, row_delta)))
     }
 }
 

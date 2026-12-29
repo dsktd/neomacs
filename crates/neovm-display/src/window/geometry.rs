@@ -857,7 +857,10 @@ impl<'a> SnapshotWindowGeometry<'a> {
                     .map(|point| self.materialize_point(point))
                     .transpose();
             }
-            return Ok(None);
+            return self
+                .first_position_below(body_y)
+                .map(|point| self.materialize_point(point))
+                .transpose();
         }
         points.sort_by_key(|point| (point.x, point.col, point.buffer_pos));
         if let [p0, p1, rest @ ..] = points.as_slice()
@@ -906,6 +909,23 @@ impl<'a> SnapshotWindowGeometry<'a> {
             .find(|point| body_x < point.x.saturating_add(point.width.max(1)))
             .or_else(|| points.last().copied());
         point.map(|point| self.materialize_point(point)).transpose()
+    }
+
+    /// The first buffer position of the nearest row below BODY_Y, for a row
+    /// that holds no buffer position of its own (one drawn wholly from the
+    /// middle of a multi-line `before-string'). GNU answers the position the
+    /// string is displayed at, which is where the text after it resumes.
+    fn first_position_below(&self, body_y: i64) -> Option<&PresentationPosition> {
+        let positions = self.window_geometry.positions.as_slice();
+        let next_y = positions
+            .iter()
+            .map(|point| point.body_y)
+            .filter(|&y| y > body_y)
+            .min()?;
+        positions
+            .iter()
+            .filter(|point| point.body_y == next_y)
+            .min_by_key(|point| point.buffer_pos)
     }
 
     fn materialize_point(

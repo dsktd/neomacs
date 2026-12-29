@@ -1258,8 +1258,14 @@ fn presented_region_drives_exact_gnu_mouse_position_and_rejects_stale_observatio
         .unwrap();
     let event = neovm_value::value::list_to_vec(&event).unwrap();
     let position = neovm_value::value::list_to_vec(&event[1]).unwrap();
-    assert_eq!(position[0], Value::make_frame(frame_id.0));
-    assert!(position[1].is_nil());
+    // With no presented hit the press is placed as `posn-at-x-y' places the
+    // same frame pixel, as GNU's one `make_lispy_position' does for both.
+    let walked = eval
+        .eval_str("(posn-at-x-y 22 12 (window-frame (selected-window)))")
+        .unwrap();
+    let walked = neovm_value::value::list_to_vec(&walked).unwrap();
+    assert_eq!(position[0], walked[0]);
+    assert_eq!(position[5], walked[5]);
     assert!(
         eval.resolve_text_area_help_echo_event(frame_id, 22, 12)
             .is_none(),
@@ -5173,5 +5179,152 @@ fn pointer_hide_retries_after_host_refusal_and_syncs_child_frame_mouse_moves() {
             (root_id, false),
             (root_id, true),
         ]
+    );
+}
+
+/// A presentation laid out before the buffer text changed names positions in
+/// the old text. A click on it must not move point by the size of the edit:
+/// GNU reads the position from a matrix redisplay rebuilt for the new text.
+#[test]
+fn presented_mouse_position_from_before_a_text_edit_is_not_reported() {
+    use crate::window::display::WindowDisplayContextExt;
+    let mut eval = crate::test_utils::new_context();
+    let buffer = eval.buffer_manager_mut().create_buffer("presented-stale");
+    eval.buffer_manager_mut().set_current(buffer);
+    eval.buffer_manager_mut()
+        .get_mut(buffer)
+        .unwrap()
+        .insert("abcdefg");
+    let frame_id = eval
+        .frame_manager_mut()
+        .create_frame("presented-stale", 200, 100, buffer);
+    let window_id = eval
+        .frame_manager()
+        .get(frame_id)
+        .expect("frame")
+        .selected_window;
+    let freshness = eval
+        .window_display_snapshot_freshness(frame_id, window_id, buffer)
+        .expect("freshness");
+    {
+        let frame = eval.frame_manager_mut().get_mut(frame_id).unwrap();
+        frame.set_window_system(Some(Value::symbol("neo")));
+        neovm_display::test_support::authority::prepare_and_activate_display_presentation_for_test(
+            frame,
+            crate::window::geometry::PresentationId::new(1),
+            vec![crate::window::WindowDisplaySnapshot {
+                point_rows: None,
+                window_id,
+                regions: crate::window::PresentedWindowRegions {
+                    outer: neomacs_display_protocol::types::Rect::new(10.0, 5.0, 180.0, 90.0),
+                    text_body: neomacs_display_protocol::types::Rect::new(20.0, 10.0, 160.0, 70.0),
+                    ..Default::default()
+                },
+                regions_materialized: true,
+                layout_freshness: Some(freshness),
+                ..Default::default()
+            }],
+        )
+        .unwrap();
+    }
+    let protocol_window = neomacs_display_protocol::DisplayWindowId::new(window_id.0 as i64);
+    let presented_hit = || {
+        neomacs_display_protocol::PresentedHitIndex::from_parts(
+            neomacs_display_protocol::PresentationId::new(1),
+            vec![neomacs_display_protocol::PresentedHitRegion::new(
+                Some(protocol_window),
+                neomacs_display_protocol::PresentedRegionKind::TextBody,
+                neomacs_display_protocol::FrameRect::new(20.0, 10.0, 160.0, 70.0).unwrap(),
+                0,
+            )],
+            vec![neomacs_display_protocol::PresentedTextPosition::new(
+                protocol_window,
+                neomacs_display_protocol::FrameRect::new(20.0, 10.0, 8.0, 16.0).unwrap(),
+                7,
+                0,
+                0,
+            )],
+        )
+        .unwrap()
+        .resolve(neomacs_display_protocol::PresentedHitQuery::new(
+            settled_point(neomacs_display_protocol::PresentationId::new(1), 22.0, 12.0),
+        ))
+        .unwrap()
+    };
+    let press = |eval: &mut crate::emacs_core::Context| {
+        feed(
+            eval,
+            InputEvent::PresentedRegion {
+                presentation: 1,
+                hit: presented_hit(),
+                x: 22.0,
+                y: 12.0,
+                target_frame_id: frame_id.0,
+            },
+            frame_id,
+        );
+        let event = eval
+            .handle_read_char_input_event(
+                InputEvent::MousePress {
+                    button: MouseButton::Left,
+                    x: 22.0,
+                    y: 12.0,
+                    modifiers: Modifiers::none(),
+                    target_frame_id: frame_id.0,
+                },
+                TtyInputDecoding::KeyboardCodingSystem,
+            )
+            .unwrap()
+            .unwrap();
+        let event = neovm_value::value::list_to_vec(&event).unwrap();
+        neovm_value::value::list_to_vec(&event[1]).unwrap()[5]
+    };
+    assert_eq!(
+        press(&mut eval),
+        Value::fixnum(7),
+        "a fresh presentation answers"
+    );
+
+    // Text inserted before the presented position shifts it by 1000.
+    eval.eval_str("(save-excursion (goto-char (point-min)) (insert (make-string 1000 ?x)))")
+        .unwrap();
+    assert_ne!(
+        press(&mut eval),
+        Value::fixnum(7),
+        "a presentation from before the edit must not name the old text's position"
+    );
+
+    // A drag's motion carries no presented hit; its posn comes from the same
+    // walk a press falls back to, never the window point (which pinned every
+    // drag to one position and made mouse selections one character long).
+    eval.eval_str(
+        "(progn (setq track-mouse t)
+           (fset 'posn-at-x-y
+                 (lambda (&rest _)
+                   (list (selected-window) 42 '(2 . 2) 0 nil 42 '(0 . 0) nil '(0 . 0) '(8 . 16)))))",
+    )
+    .unwrap();
+    assert_eq!(
+        press(&mut eval),
+        Value::fixnum(42),
+        "a stale press asks the walk"
+    );
+    let movement = eval
+        .handle_read_char_input_event(
+            InputEvent::MouseMove {
+                x: 30.0,
+                y: 12.0,
+                modifiers: Modifiers::none(),
+                target_frame_id: frame_id.0,
+            },
+            TtyInputDecoding::KeyboardCodingSystem,
+        )
+        .unwrap()
+        .expect("movement event");
+    let movement = neovm_value::value::list_to_vec(&movement).unwrap();
+    assert_eq!(
+        neovm_value::value::list_to_vec(&movement[1]).unwrap()[5],
+        Value::fixnum(42),
+        "a drag's motion is placed by the walk"
     );
 }
