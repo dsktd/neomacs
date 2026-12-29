@@ -3174,3 +3174,66 @@ fn translate_key_names_the_media_launch_and_ime_families() {
         );
     }
 }
+
+#[test]
+fn window_edge_cursor_covers_mode_lines_like_gnu() {
+    use neomacs_display_protocol::{PresentedRegionKind as K, PresentedResizeAxis as A};
+    use winit::cursor::CursorIcon;
+
+    let icon = |kind: K| PointerCursorIntent::resolve(None, kind.dragged_window_edge()).icon();
+    for kind in [K::ModeLine, K::HeaderLine, K::TabLine, K::BottomDivider] {
+        assert_eq!(icon(kind), CursorIcon::NsResize, "{kind:?}");
+    }
+    assert_eq!(icon(K::RightDivider), CursorIcon::EwResize);
+    assert_eq!(K::RightDivider.dragged_window_edge(), Some(A::Horizontal));
+    assert_eq!(icon(K::TextBody), CursorIcon::Default);
+}
+
+#[test]
+fn presented_pointer_hover_survives_a_new_presentation_without_motion() {
+    // GNU redoes the mouse highlight after redisplay; a timer redraw under a
+    // still pointer must keep mouse-face on the new snapshot.
+    let mut render = GuiFrameRenderState::new_without_device(
+        0x42,
+        false,
+        neomacs_display_protocol::frame_time::observe_platform_now(),
+    );
+    render.set_surface_state(
+        neomacs_display_protocol::SurfaceState::from_device_size(
+            140,
+            24,
+            neomacs_display_protocol::DeviceScale::new(1.0).unwrap(),
+        )
+        .unwrap(),
+    );
+    render.set_current_frame(
+        Some(presented_pointer_integration_frame(80)),
+        None,
+        Default::default(),
+        Default::default(),
+    );
+    render.set_mouse_pos((84.0, 10.0));
+    assert!(render.update_presented_pointer_motion(Some((0x42, 84.0, 10.0))));
+
+    render.set_current_frame(
+        Some(presented_pointer_integration_frame(81)),
+        None,
+        Default::default(),
+        Default::default(),
+    );
+    let frame = render.current_frame_clone().unwrap();
+    assert!(
+        render.pointer_selection_for(&frame).is_some(),
+        "hover stays on the redrawn presentation"
+    );
+
+    assert!(render.clear_pointer_hover());
+    render.set_current_frame(
+        Some(presented_pointer_integration_frame(82)),
+        None,
+        Default::default(),
+        Default::default(),
+    );
+    let frame = render.current_frame_clone().unwrap();
+    assert!(render.pointer_selection_for(&frame).is_none());
+}
