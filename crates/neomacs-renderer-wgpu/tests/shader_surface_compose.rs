@@ -2,8 +2,9 @@
 //! validation (no GPU device needed).
 
 use neomacs_renderer_wgpu::shader_surface::{
-    ShaderValidationError, SurfaceContract, SurfaceShaderLanguage, compose_surface_glsl,
-    compose_surface_wgsl, uniform_accessor_name, validate_surface_glsl, validate_surface_wgsl,
+    SURFACE_USER_UNIFORM_SLOTS, ShaderValidationError, SurfaceContract, SurfaceShaderLanguage,
+    compose_surface_glsl, compose_surface_wgsl, uniform_accessor_name, validate_surface_glsl,
+    validate_surface_wgsl,
 };
 
 const PLASMA: &str = "fn mainImage(fragCoord: vec2<f32>) -> vec4<f32> {
@@ -67,12 +68,14 @@ fn a_ninth_uniform_is_refused_as_an_arity_error_rather_than_a_naga_diagnostic() 
     // The two refusals mean different things: the arity one is about the
     // request, and a caller that wants to say so (or drop the ninth uniform)
     // cannot tell them apart if both arrive as prose.
-    let uniforms: Vec<(String, u8)> = (0..9).map(|i| (format!("u{i}"), 1u8)).collect();
+    let uniforms: Vec<(String, u8)> = (0..=SURFACE_USER_UNIFORM_SLOTS)
+        .map(|i| (format!("u{i}"), 1u8))
+        .collect();
     let err =
         validate_surface_wgsl(PLASMA, &uniforms, SurfaceContract::V1).expect_err("9 uniforms");
     assert!(matches!(
         err,
-        ShaderValidationError::TooManyUniforms { given: 9 }
+        ShaderValidationError::TooManyUniforms { given } if given == SURFACE_USER_UNIFORM_SLOTS + 1
     ));
     let rejected =
         validate_surface_wgsl("fn mainImage(", &[], SurfaceContract::V1).expect_err("parse error");
@@ -224,12 +227,14 @@ fn the_glsl_dialect_refuses_a_ninth_uniform_with_the_same_arity_error_as_wgsl() 
     // The slot count is a property of the shared uniform block, not of a
     // dialect; if the two ever disagree, the same spec is accepted or refused
     // depending only on which language the user wrote it in.
-    let uniforms: Vec<(String, u8)> = (0..9).map(|i| (format!("u{i}"), 1u8)).collect();
+    let uniforms: Vec<(String, u8)> = (0..=SURFACE_USER_UNIFORM_SLOTS)
+        .map(|i| (format!("u{i}"), 1u8))
+        .collect();
     let err =
         validate_surface_glsl(GLSL_PLASMA, &uniforms, SurfaceContract::V1).expect_err("9 uniforms");
     assert!(matches!(
         err,
-        ShaderValidationError::TooManyUniforms { given: 9 }
+        ShaderValidationError::TooManyUniforms { given } if given == SURFACE_USER_UNIFORM_SLOTS + 1
     ));
 }
 

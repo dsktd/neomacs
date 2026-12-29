@@ -644,13 +644,49 @@ fn background_alpha_survives_identity_frame_post() {
         SurfaceContract::V1,
     );
     h.renderer
-        .set_frame_post(SurfaceShaderLanguage::Wgsl, &source, &[])
+        .set_frame_post(
+            SurfaceShaderLanguage::Wgsl,
+            &source,
+            &[],
+            neomacs_display_protocol::frame_time::observe_platform_now(),
+        )
         .unwrap();
     h.renderer
         .frame_post_to_view(src.view(), &h.view, W, H, (0.0, 0.0));
     let pixels = read_back(&h);
     assert!((127..=129).contains(&px(&pixels, 80, 50)[3]));
     assert!(opaque_text(&pixels) > 0);
+}
+
+#[test]
+fn capped_frame_post_leaves_no_display_rate_surface_demand() {
+    let Some(mut h) = try_harness() else {
+        eprintln!("SKIP: no GPU adapter");
+        return;
+    };
+    let source = compose_surface_wgsl(
+        "fn mainImage(p: vec2<f32>) -> vec4<f32> { return vec4<f32>(fract(u.iTime)); }",
+        &[],
+        SurfaceContract::V1,
+    );
+    h.renderer
+        .set_frame_post(
+            SurfaceShaderLanguage::Wgsl,
+            &source,
+            &[],
+            neomacs_display_protocol::frame_time::observe_platform_now(),
+        )
+        .unwrap();
+    assert!(h.renderer.has_active_shader_surfaces());
+    assert_eq!(h.renderer.shader_surface_demand_rate(120), 120);
+
+    h.renderer.set_frame_post_fps(std::num::NonZeroU16::new(30));
+    assert!(!h.renderer.has_active_shader_surfaces());
+    assert!(h.renderer.has_frame_post());
+
+    h.renderer.set_frame_post_fps(None);
+    assert!(h.renderer.has_active_shader_surfaces());
+    assert_eq!(h.renderer.shader_surface_demand_rate(120), 120);
 }
 
 #[test]

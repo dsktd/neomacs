@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 
-use neomacs_display_protocol::frame_time::{EventTime, FrameSample, observe_platform_now};
+use neomacs_display_protocol::frame_time::{EventTime, FrameSample};
 
 use bytemuck::Zeroable;
 
@@ -43,6 +43,8 @@ pub struct FramePost {
     /// Previous frame's presentation time, for `iTimeDelta`.
     last: Option<EventTime>,
     frame_index: u32,
+    /// Animation rate cap in frames per second; `None` is the display's rate.
+    pub(crate) fps_cap: Option<std::num::NonZeroU16>,
 }
 
 impl FramePost {
@@ -60,6 +62,7 @@ impl FramePost {
         language: SurfaceShaderLanguage,
         composed_source: &str,
         uniforms: &[SurfaceUniformInit],
+        epoch: EventTime,
     ) -> Result<Self, String> {
         let bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("Frame Post Uniforms"),
@@ -130,11 +133,12 @@ impl FramePost {
             sampler,
             uniform_slots,
             custom,
-            // Adapter read: the epoch is minted at install time, outside any
-            // frame. Every later read of it goes through the frame sample.
-            start: observe_platform_now(),
+            // Minted by the host on the Lisp thread, with the wall-clock time
+            // it corresponds to handed back to Lisp, so both share one origin.
+            start: epoch,
             last: None,
             frame_index: 0,
+            fps_cap: None,
         })
     }
 

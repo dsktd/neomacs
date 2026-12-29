@@ -910,6 +910,10 @@ impl RenderApp {
             .renderer
             .as_ref()
             .is_some_and(|renderer| renderer.has_frame_post());
+        let frame_shader_fps_cap = self
+            .renderer
+            .as_ref()
+            .and_then(|renderer| renderer.frame_post_fps_cap());
         // Destroyed windows must not keep waking the loop.
         let live: std::collections::HashSet<NativeWindowId> = self
             .frame_windows
@@ -1123,7 +1127,10 @@ impl RenderApp {
                         invalidation: Invalidation::CompositeOnly {
                             layers: LayerMask::FRAME_POST,
                         },
-                        cadence: Cadence::MaxRate(max_rate),
+                        cadence: Cadence::MaxRate(Self::frame_shader_rate(
+                            frame_shader_fps_cap,
+                            max_rate,
+                        )),
                         reason: DemandReason::FrameShader,
                     },
                     now,
@@ -1227,6 +1234,16 @@ impl RenderApp {
             .and_then(|monitor| monitor.current_video_mode())
             .and_then(|mode| mode.refresh_rate_millihertz().map(|rate| rate.get()));
         Self::display_rate_limit(reported_millihertz)
+    }
+
+    /// The full-frame shader's own cadence: the display's rate, lowered to
+    /// the user's cap. Only the `FrameShader` demand uses it, so typing,
+    /// scrolling and cursor frames keep their own rate.
+    pub(super) fn frame_shader_rate(
+        cap: Option<std::num::NonZeroU16>,
+        display_max_rate: std::num::NonZeroU16,
+    ) -> std::num::NonZeroU16 {
+        cap.map_or(display_max_rate, |cap| cap.min(display_max_rate))
     }
 
     /// Convert the user-facing integer rate into the scheduler's valid rate

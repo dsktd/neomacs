@@ -43,7 +43,7 @@ pub enum SurfaceShaderLanguage {
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SurfaceContract {
     /// `docs/display-engine/SHADER_SURFACES.md`: `iResolution` / `iMouse` /
-    /// `iTime` / `iTimeDelta` / `iFrame` plus eight user `vec4` slots in one
+    /// `iTime` / `iTimeDelta` / `iFrame` plus 1021 user `vec4` slots in one
     /// uniform block at `@group(0) @binding(0)`, `iChannel0` and its sampler
     /// at bindings 1-2, Shadertoy y-up `fragCoord`, and one `u_<name>()`
     /// accessor per user uniform in declaration order.
@@ -52,7 +52,12 @@ pub enum SurfaceContract {
 }
 
 /// Number of user `vec4<f32>` uniform slots in the prelude's `custom` array.
-pub const SURFACE_USER_UNIFORM_SLOTS: usize = 8;
+///
+/// As many as fit, after the 48 bytes of the built-in members, in the 16 KiB
+/// that every adapter binds as one uniform block. A frame shader may so carry
+/// its effect state (per-region rects, colours, start times) and still animate
+/// from `iTime` alone, with no per-frame writes from Lisp.
+pub const SURFACE_USER_UNIFORM_SLOTS: usize = (16 * 1024 - 48) / 16;
 
 /// How one uniform-block member is laid out and spelled in each dialect.
 #[derive(Clone, Copy)]

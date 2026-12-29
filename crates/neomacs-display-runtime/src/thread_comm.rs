@@ -951,6 +951,8 @@ pub enum AssetCommand {
             String,
             neomacs_renderer_wgpu::shader_surface::SurfaceShaderLanguage,
             Vec<neomacs_renderer_wgpu::shader_surface::SurfaceUniformInit>,
+            // The `iTime` epoch, minted by the host so Lisp can read it too.
+            neomacs_display_protocol::frame_time::EventTime,
         )>,
     },
     /// Update one named uniform on the installed full-frame post shader
@@ -959,6 +961,12 @@ pub enum AssetCommand {
         request: FrameShaderRequestId,
         name: String,
         value: [f32; 4],
+    },
+    /// Cap the installed full-frame post shader's animation rate (`None`:
+    /// the display's rate)
+    FrameShaderSetFps {
+        request: FrameShaderRequestId,
+        fps: Option<std::num::NonZeroU16>,
     },
     /// Open, control, or close a stable video session.
     Video(VideoSessionCommand),

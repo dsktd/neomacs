@@ -531,20 +531,27 @@ impl WgpuRenderer {
 
     /// Whether any animated shader surface was composited recently — drives
     /// `DemandReason::ShaderSurface` pacing. A frame post shader is always
-    /// animated while installed.
+    /// animated while installed; a capped one is paced by
+    /// `DemandReason::FrameShader` alone, so it creates no demand here.
     pub fn has_active_shader_surfaces(&self) -> bool {
-        self.caches.surface.has_active_surfaces() || self.frame_post.is_some()
+        self.caches.surface.has_active_surfaces() || self.has_uncapped_frame_post()
+    }
+
+    fn has_uncapped_frame_post(&self) -> bool {
+        self.frame_post
+            .as_ref()
+            .is_some_and(|post| post.fps_cap.is_none())
     }
 
     /// The cadence the `DemandReason::ShaderSurface` demand should run at,
-    /// given the window's display refresh as the ceiling. The frame post
-    /// shader re-shades the whole composited frame (cursor blink, transitions)
+    /// given the window's display refresh as the ceiling. An uncapped frame
+    /// post shader re-shades the whole composited frame (cursor blink, transitions)
     /// so it forces the full rate; otherwise the rate is the max of the active
     /// surfaces' `:fps` caps (uncapped active surfaces also force full rate).
     /// Result is clamped to `[1, display_rate]`.
     pub fn shader_surface_demand_rate(&self, display_rate: u32) -> u32 {
         let ceiling = display_rate.max(1);
-        if self.frame_post.is_some() {
+        if self.has_uncapped_frame_post() {
             return ceiling;
         }
         match self.caches.surface.active_animation_max_fps() {
@@ -564,6 +571,7 @@ impl WgpuRenderer {
         language: crate::shader_surface::SurfaceShaderLanguage,
         composed_source: &str,
         uniforms: &[crate::shader_surface::SurfaceUniformInit],
+        epoch: neomacs_display_protocol::frame_time::EventTime,
     ) -> Result<(), String> {
         let post = crate::frame_post::FramePost::new(
             &self.device,
@@ -571,6 +579,7 @@ impl WgpuRenderer {
             language,
             composed_source,
             uniforms,
+            epoch,
         )?;
         self.frame_post = Some(post);
         tracing::info!("frame post shader installed");
@@ -586,6 +595,19 @@ impl WgpuRenderer {
             Some(post) => post.set_uniform(name, value),
             None => tracing::warn!("set_frame_post_uniform: no frame post shader installed"),
         }
+    }
+
+    /// Cap the installed frame post shader's animation rate (`None`: the
+    /// display's rate). A newly installed shader is uncapped.
+    pub fn set_frame_post_fps(&mut self, fps: Option<std::num::NonZeroU16>) {
+        if let Some(post) = self.frame_post.as_mut() {
+            post.fps_cap = fps;
+        }
+    }
+
+    /// The installed frame post shader's animation rate cap.
+    pub fn frame_post_fps_cap(&self) -> Option<std::num::NonZeroU16> {
+        self.frame_post.as_ref().and_then(|post| post.fps_cap)
     }
 
     /// Remove the full-frame post shader.
