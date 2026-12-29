@@ -360,10 +360,7 @@ fn the_minimal_product_flag_is_retired() {
 fn linux_production_capabilities_come_from_typed_workspace_metadata() {
     let capabilities = ProductionCapabilities::for_host().unwrap();
 
-    assert_eq!(
-        capabilities.cargo_features(),
-        &[CargoCapability::Video, CargoCapability::Webview]
-    );
+    assert_eq!(capabilities.cargo_features(), &[CargoCapability::Video]);
     assert_eq!(
         capabilities.video_backend(),
         ProductionVideoBackend::LinkedGstreamer
@@ -411,7 +408,7 @@ fn initial_cargo_build_enables_video_by_default_on_linux() {
             OsString::from("-p"),
             OsString::from("neomacs"),
             OsString::from("--features"),
-            OsString::from("video,webview"),
+            OsString::from("video"),
             OsString::from("--profile"),
             OsString::from("release"),
         ]

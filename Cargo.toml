@@ -52,10 +52,10 @@ resolver = "2"
 schema-version = 1
 
 [workspace.metadata.neomacs-production-capabilities.linux]
-# Linux production builds ship linked GStreamer for video and default-on
-# runtime-loaded WPE WebKit (`dlopen` of `libWPEWebKit-2.0.so.1`, zero
-# DT_NEEDED linkage so the binary launches cleanly without WPE installed).
-cargo-features = ["video", "webview"]
+# Linux production builds ship linked GStreamer for video. WPE WebKit is not
+# listed: Neomoon has no web view, and the package would build all of WebKit
+# from source. The binary still loads it at run time where it is installed.
+cargo-features = ["video"]
 video-backend = "linked-gstreamer"
 
 [workspace.metadata.neomacs-production-capabilities.darwin]
