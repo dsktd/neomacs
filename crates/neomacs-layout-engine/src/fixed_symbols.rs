@@ -75,3 +75,4 @@ pub(crate) static MOUSE_COLOR_PARAM: WellKnown = WellKnown::MouseColor;
 pub(crate) static CURSOR_COLOR_PARAM: WellKnown = WellKnown::CursorColor;
 pub(crate) static LEFT_FRINGE_PARAM: WellKnown = WellKnown::LeftFringe;
 pub(crate) static RIGHT_FRINGE_PARAM: WellKnown = WellKnown::RightFringe;
+pub(crate) static MWHEEL_COALESCE_SCROLL_EVENTS: WellKnown = WellKnown::MwheelCoalesceScrollEvents;

@@ -104,6 +104,12 @@ impl ScrollInput {
             self.reset_accumulator();
         }
         let (units, mut x, mut y) = match delta {
+            // GNU xterm.c sends XI2 wheel valuators as precise pixel events
+            // when scroll events are not coalesced; Wayland value120 wheel
+            // units are the same normalized increments.
+            MouseScrollDelta::LineDelta(x, y) if !target.policy.coalesce_wheel => {
+                (Units::Continuous, x as f64, y as f64)
+            }
             MouseScrollDelta::LineDelta(x, y) => (Units::Lines, x as f64, y as f64),
             MouseScrollDelta::ContinuousLineDelta(x, y) => (Units::Continuous, x as f64, y as f64),
             MouseScrollDelta::PixelDelta(p) => {

@@ -3075,6 +3075,7 @@ pub(crate) fn window_params_from_neovm_with_font_sizing_and_resolver(
         },
         buffer_size: buffer.point_max_char_pos().get() as i64,
         buffer_modiff: buffer.modified_tick(),
+        buffer_chars_modiff: buffer.chars_modified_tick(),
         buffer_begv: buffer.point_min_char_pos().get() as i64,
         display_line_numbers,
         hscroll: hscroll as i32,

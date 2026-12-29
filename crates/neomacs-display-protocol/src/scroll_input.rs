@@ -20,6 +20,10 @@ const fn default_use_mwheel_momentum() -> bool {
     true
 }
 
+const fn default_coalesce_wheel() -> bool {
+    true
+}
+
 /// Backend-specific scroll scaling and momentum rules for one published frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "platform", rename_all = "snake_case")]
@@ -48,10 +52,20 @@ pub enum PlatformScrollPolicy {
 }
 
 /// Scroll-input policy published with a frame snapshot.
-#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct ScrollInputPolicy {
     /// Active platform-specific scroll policy.
     pub platform: PlatformScrollPolicy,
+    /// GNU's `mwheel-coalesce-scroll-events`. When nil, fractional wheel
+    /// units (Wayland value120 from high-resolution wheels) become pixel
+    /// deltas instead of accumulating into whole lines.
+    pub coalesce_wheel: bool,
+}
+
+impl Default for ScrollInputPolicy {
+    fn default() -> Self {
+        Self::generic()
+    }
 }
 
 impl ScrollInputPolicy {
@@ -60,6 +74,7 @@ impl ScrollInputPolicy {
     pub const fn generic() -> Self {
         Self {
             platform: PlatformScrollPolicy::Generic,
+            coalesce_wheel: true,
         }
     }
 
@@ -68,6 +83,7 @@ impl ScrollInputPolicy {
     pub const fn x11(delta_factor: f64) -> Self {
         Self {
             platform: PlatformScrollPolicy::X11 { delta_factor },
+            coalesce_wheel: true,
         }
     }
 
@@ -80,6 +96,7 @@ impl ScrollInputPolicy {
                 delta_factor,
                 use_mwheel_momentum,
             },
+            coalesce_wheel: true,
         }
     }
 
@@ -122,6 +139,8 @@ impl ScrollInputPolicy {
 enum ScrollInputPolicyWire {
     Tagged {
         platform: PlatformScrollPolicy,
+        #[serde(default = "default_coalesce_wheel")]
+        coalesce_wheel: bool,
     },
     Legacy {
         #[serde(default = "default_delta_factor")]
@@ -139,7 +158,13 @@ impl<'de> serde::Deserialize<'de> for ScrollInputPolicy {
         D: serde::Deserializer<'de>,
     {
         match ScrollInputPolicyWire::deserialize(deserializer)? {
-            ScrollInputPolicyWire::Tagged { platform } => Ok(Self { platform }),
+            ScrollInputPolicyWire::Tagged {
+                platform,
+                coalesce_wheel,
+            } => Ok(Self {
+                platform,
+                coalesce_wheel,
+            }),
             ScrollInputPolicyWire::Legacy {
                 x11_delta_factor,
                 ns_delta_factor,

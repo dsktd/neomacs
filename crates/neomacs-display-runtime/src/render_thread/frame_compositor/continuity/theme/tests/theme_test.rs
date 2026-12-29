@@ -25,6 +25,7 @@ fn minibuffer_at(y: f32) -> neomacs_display_protocol::frame_glyphs::WindowInfo {
         window_end: 1,
         buffer_size: 0,
         buffer_modiff: BufferModiff::new(1),
+        buffer_chars_modiff: BufferModiff::new(1),
         bounds: neomacs_display_protocol::types::Rect::new(0.0, y, 800.0, 20.0),
         geometry: neomacs_display_protocol::PresentedWindowGeometry::default(),
         line_number_field: None,
