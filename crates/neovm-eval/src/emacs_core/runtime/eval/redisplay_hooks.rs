@@ -2250,7 +2250,20 @@ impl Context {
         let Some(scope) = super::frontend_seams::WorldRedisplayScope::enter(self) else {
             return Ok(Value::NIL);
         };
-        scope.context.redisplay_with_force_flow_marked(force)
+        // GNU redisplay_internal records itself in the backtrace (xdisp.c,
+        // `record_in_backtrace (Qredisplay_internal_xC_functionx, 0, 0)`), so
+        // the CPU profiler charges layout to it. Without the frame, and with
+        // samples taken only at Lisp safe points, native layout time fell to
+        // the next mode-line `:eval`, a bare `eval` frame. Poll first so the
+        // time before redisplay stays with its caller.
+        let context = &mut *scope.context;
+        context.profiler_poll();
+        let count = context.specpdl.len();
+        context.push_backtrace_frame(Value::symbol("redisplay_internal (C function)"), &[]);
+        let result = context.redisplay_with_force_flow_marked(force);
+        context.profiler_poll();
+        context.unbind_to(count);
+        result
     }
 
     fn redisplay_with_force_flow_marked(&mut self, force: bool) -> EvalResult {

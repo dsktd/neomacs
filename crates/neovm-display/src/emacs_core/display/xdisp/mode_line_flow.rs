@@ -30,6 +30,9 @@ pub(super) fn eval_form(
     if !enabled() {
         return Ok(eval.eval_value(form).unwrap_or(Value::NIL));
     }
+    // Charge the native layout time before this form to the redisplay frame,
+    // not to the `eval` frame pushed next (samples land at safe points only).
+    eval.profiler_poll();
     // GNU `dsafe_eval` (`src/xdisp.c:3169-3173`) calls the current `eval`
     // function with lexical argument t.
     eval.dsafe_call(
