@@ -111,7 +111,7 @@ The renderer prepends a generated prelude and compiles the concatenation
     and click positions (`abs(iMouse.zw)`) port unchanged, but shaders that
     relied on xy standing still between clicks will see it follow the
     pointer.
-  - 40 user `vec4<f32>` slots (8 before the frame-shader region effects)
+  - 128 user `vec4<f32>` slots (`neomacs-surface-uniform-slots` in Lisp)
 - One accessor function per user uniform, generated from the `:uniforms`
   alist: `(speed . 2.0)` ⇒ `fn u_speed() -> f32`, `(tint . [r g b])` ⇒
   `fn u_tint() -> vec3<f32>`. Order of declaration = slot order.
@@ -172,7 +172,7 @@ never-defined function (silently blank surface); without it, a missing
 The Ghostty / Windows Terminal `custom-shader` feature: the shader runs
 over the whole composited frame before present, with the frame bound as
 `iChannel0` and `iTime`/`iResolution`/`iMouse` live (mouse in physical px,
-y-up). UNIFORMS is the same alist as `:uniforms` — the same 40 `vec4` slots
+y-up). UNIFORMS is the same alist as `:uniforms` — the same 128 `vec4` slots
 and generated accessors (`(curvature . 0.10)` ⇒ `u_curvature()`), and
 `neomacs-frame-shader-set-uniform` writes a slot on the installed shader
 without recompiling (an error when none is installed). Example: `M-x
@@ -259,7 +259,7 @@ offscreen pass and runtime WGSL compilation.
   GPU rebuild (see Known gaps below for what does and does not survive).
   Capped by:
 - Dimension clamp 1..=4096 (matches `ImageCache::MAX_TEXTURE_SIZE`), uniform
-  slots capped at 40, texture at physical (scale-factor) resolution.
+  slots capped at 128, texture at physical (scale-factor) resolution.
 - Lifecycle: ids are host-allocated (`next_host_surface_id`), and
   `neomacs-surface-create` wraps the id in a **GC-managed handle** (a
   `SurfaceObj` pseudovector, like GNU's xwidget — but deliberately not
