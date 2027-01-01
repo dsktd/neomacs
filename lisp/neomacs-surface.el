@@ -53,6 +53,10 @@
 
 ;;; Code:
 
+(defconst neomacs-surface-uniform-slots 1021
+  "How many uniforms a surface or the frame shader may have, a vec4 each.
+The renderer's SURFACE_USER_UNIFORM_SLOTS; one more is an error.")
+
 (defun neomacs-surface--report-create-error (id error)
   "Default handler for `neomacs-surface-error-functions': message ID and ERROR."
   (message "neomacs shader surface %s failed to build: %s" id error))

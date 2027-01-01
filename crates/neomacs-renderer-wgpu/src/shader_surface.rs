@@ -57,6 +57,7 @@ pub enum SurfaceContract {
 /// that every adapter binds as one uniform block. A frame shader may so carry
 /// its effect state (per-region rects, colours, start times) and still animate
 /// from `iTime` alone, with no per-frame writes from Lisp.
+/// `neomacs-surface-uniform-slots` of `lisp/neomacs-surface.el` tells Lisp the same number.
 pub const SURFACE_USER_UNIFORM_SLOTS: usize = (16 * 1024 - 48) / 16;
 
 /// How one uniform-block member is laid out and spelled in each dialect.
